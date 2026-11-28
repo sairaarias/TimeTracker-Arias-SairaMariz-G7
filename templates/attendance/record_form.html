@@ -1,0 +1,84 @@
+﻿{% extends 'base.html' %}
+
+{% block title %}Edit Attendance – {{ record.date|date:"M d, Y" }} – TimeTracker{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-6">
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+                <h4 class="fw-bold mb-0">
+                    <i class="bi bi-pencil-square text-primary me-2"></i>
+                    Edit Attendance Record
+                </h4>
+                <p class="text-muted mb-0 small mt-1">{{ record.date|date:"l, F d, Y" }}</p>
+            </div>
+            <div class="card-body p-4">
+                {% if record.is_verified %}
+                <div class="alert alert-warning">
+                    <i class="bi bi-lock-fill me-2"></i>
+                    This record has been <strong>verified by an administrator</strong> and is read-only for employees.
+                </div>
+                {% else %}
+                <div class="alert alert-info small">
+                    <i class="bi bi-info-circle me-2"></i>
+                    You can update your <strong>work mode</strong> and <strong>shift notes</strong>. Clock-in and clock-out times are fixed after submission.
+                </div>
+                {% endif %}
+
+                <!-- Read-only summary -->
+                <div class="row g-3 mb-4">
+                    <div class="col-6">
+                        <div class="p-2 bg-light rounded-3 text-center">
+                            <small class="text-muted fw-bold text-uppercase">Clock In</small>
+                            <div class="fw-semibold text-success mt-1">{{ record.clock_in|time:"h:i A" }}</div>
+                        </div>
+                    </div>
+                    <div class="col-6">
+                        <div class="p-2 bg-light rounded-3 text-center">
+                            <small class="text-muted fw-bold text-uppercase">Clock Out</small>
+                            <div class="fw-semibold text-danger mt-1">
+                                {% if record.clock_out %}{{ record.clock_out|time:"h:i A" }}{% else %}—{% endif %}
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <form method="post" novalidate>
+                    {% csrf_token %}
+                    {% for field in form %}
+                    <div class="mb-3">
+                        <label class="form-label fw-semibold small">{{ field.label }}</label>
+                        {{ field }}
+                        {% if field.errors %}
+                        <div class="invalid-feedback d-block">
+                            {% for err in field.errors %}{{ err }}{% endfor %}
+                        </div>
+                        {% endif %}
+                        {% if field.help_text %}
+                        <div class="form-text text-muted small">{{ field.help_text }}</div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                    {% if form.non_field_errors %}
+                    <div class="alert alert-danger">{% for err in form.non_field_errors %}{{ err }}{% endfor %}</div>
+                    {% endif %}
+
+                    <div class="d-flex justify-content-between mt-4">
+                        <a href="{% url 'attendance_detail' record.pk %}" class="btn btn-outline-secondary">
+                            <i class="bi bi-arrow-left me-1"></i>Cancel
+                        </a>
+                        {% if not record.is_verified %}
+                        <button type="submit" class="btn btn-primary px-4">
+                            <i class="bi bi-check-circle me-1"></i>Save Changes
+                        </button>
+                        {% endif %}
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+

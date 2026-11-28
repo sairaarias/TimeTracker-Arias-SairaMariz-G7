@@ -1,0 +1,46 @@
+﻿{% extends 'base.html' %}
+
+{% block title %}Delete Attendance Record – TimeTracker{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-5">
+        <div class="card border-0 shadow-sm border-danger">
+            <div class="card-header bg-danger text-white py-3">
+                <h4 class="fw-bold mb-0"><i class="bi bi-exclamation-triangle-fill me-2"></i>Confirm Delete</h4>
+            </div>
+            <div class="card-body p-4 text-center">
+                <i class="bi bi-calendar-x text-danger" style="font-size:3rem;"></i>
+                <h5 class="mt-3 fw-bold">Delete Attendance Record?</h5>
+                <p class="text-muted">
+                    You are about to permanently delete the attendance record for
+                    <strong>{{ record.date|date:"l, F d, Y" }}</strong>.
+                </p>
+                <div class="alert alert-secondary text-start small mb-4">
+                    <div><strong>Clock In:</strong> {{ record.clock_in|time:"h:i A" }}</div>
+                    {% if record.clock_out %}<div><strong>Clock Out:</strong> {{ record.clock_out|time:"h:i A" }}</div>{% endif %}
+                    {% if record.total_hours %}<div><strong>Hours:</strong> {{ record.total_hours }} hrs</div>{% endif %}
+                    <div><strong>Status:</strong> {{ record.get_status_display }}</div>
+                </div>
+                <div class="alert alert-danger small">
+                    <i class="bi bi-exclamation-circle me-1"></i>
+                    <strong>This action cannot be undone.</strong> All audit logs for this record will also be deleted.
+                </div>
+                <form method="post">
+                    {% csrf_token %}
+                    <div class="d-flex justify-content-center gap-3">
+                        <a href="{% url 'attendance_detail' record.pk %}" class="btn btn-outline-secondary px-4">
+                            <i class="bi bi-arrow-left me-1"></i>Cancel
+                        </a>
+                        <button type="submit" class="btn btn-danger px-4">
+                            <i class="bi bi-trash me-1"></i>Yes, Delete
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+
