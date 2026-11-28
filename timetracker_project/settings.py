@@ -33,6 +33,7 @@ INSTALLED_APPS = [
 
     # Local apps
     'accounts.apps.AccountsConfig',
+    'attendance.apps.AttendanceConfig',
 ]
 
 MIDDLEWARE = [

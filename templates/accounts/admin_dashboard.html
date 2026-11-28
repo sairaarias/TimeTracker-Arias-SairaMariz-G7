@@ -1,6 +1,6 @@
-{% extends 'base.html' %}
+﻿{% extends 'base.html' %}
 
-{% block title %}Administrator Dashboard - TimeTracker{% endblock %}
+{% block title %}Administrator Dashboard – TimeTracker{% endblock %}
 
 {% block content %}
 <div class="row mb-4 align-items-center">
@@ -11,7 +11,10 @@
                 <i class="bi bi-shield-lock-fill me-1"></i>Admin Access
             </span>
         </div>
-        <p class="text-muted mb-0">Welcome back, <strong>{{ user.display_name }}</strong>. Overview of organizational attendance and personnel records.</p>
+        <p class="text-muted mb-0">
+            Welcome back, <strong>{{ user.display_name }}</strong>. 
+            Organizational attendance overview – <strong>{{ today|date:"l, F d, Y" }}</strong>
+        </p>
     </div>
     <div class="col-md-4 text-md-end mt-3 mt-md-0">
         <a href="{% url 'profile' %}" class="btn btn-outline-secondary me-2">
@@ -39,37 +42,34 @@
             <div class="small text-muted mt-2">Active personnel registered</div>
         </div>
     </div>
-
     <div class="col-sm-6 col-lg-3">
         <div class="card p-3 border-0 shadow-sm bg-white">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
                     <div class="text-muted small text-uppercase fw-bold">Present Today</div>
-                    <div class="fs-2 fw-bold text-success mt-1">--</div>
+                    <div class="fs-2 fw-bold text-success mt-1">{{ present_today }}</div>
                 </div>
                 <div class="bg-success-subtle text-success rounded-3 p-3">
                     <i class="bi bi-check-circle-fill fs-3"></i>
                 </div>
             </div>
-            <div class="small text-muted mt-2">Live timestamp verified</div>
+            <div class="small text-muted mt-2">Clocked in today</div>
         </div>
     </div>
-
     <div class="col-sm-6 col-lg-3">
         <div class="card p-3 border-0 shadow-sm bg-white">
             <div class="d-flex justify-content-between align-items-center">
                 <div>
-                    <div class="text-muted small text-uppercase fw-bold">Leave Requests</div>
-                    <div class="fs-2 fw-bold text-warning mt-1">0</div>
+                    <div class="text-muted small text-uppercase fw-bold">Still On Shift</div>
+                    <div class="fs-2 fw-bold text-warning mt-1">{{ pending_clockout }}</div>
                 </div>
                 <div class="bg-warning-subtle text-warning rounded-3 p-3">
-                    <i class="bi bi-envelope-paper-fill fs-3"></i>
+                    <i class="bi bi-stopwatch-fill fs-3"></i>
                 </div>
             </div>
-            <div class="small text-muted mt-2">Pending admin approval</div>
+            <div class="small text-muted mt-2">Not yet clocked out</div>
         </div>
     </div>
-
     <div class="col-sm-6 col-lg-3">
         <div class="card p-3 border-0 shadow-sm bg-white">
             <div class="d-flex justify-content-between align-items-center">
@@ -86,47 +86,55 @@
     </div>
 </div>
 
-<!-- Admin Management Sections -->
 <div class="row g-4 mb-4">
+    <!-- Today's Attendance Log -->
     <div class="col-lg-8">
         <div class="card border-0 shadow-sm">
             <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <h5 class="fw-bold mb-0"><i class="bi bi-person-lines-fill text-primary me-2"></i>Recently Registered Personnel</h5>
-                <span class="badge bg-secondary-subtle text-secondary">{{ recent_users|length }} Accounts</span>
+                <h5 class="fw-bold mb-0"><i class="bi bi-calendar-check text-primary me-2"></i>Recent Attendance Records</h5>
+                <span class="badge bg-secondary-subtle text-secondary">Last 10 entries</span>
             </div>
             <div class="table-responsive">
                 <table class="table align-middle table-hover mb-0">
                     <thead class="table-light">
                         <tr>
-                            <th>User</th>
-                            <th>Role</th>
-                            <th>Department</th>
-                            <th>Employee ID</th>
-                            <th>Date Joined</th>
+                            <th>Employee</th>
+                            <th>Date</th>
+                            <th>In</th>
+                            <th>Out</th>
+                            <th>Hrs</th>
+                            <th>Status</th>
                         </tr>
                     </thead>
                     <tbody>
-                        {% for u in recent_users %}
-                            <tr>
-                                <td>
-                                    <div class="fw-semibold text-dark">{{ u.display_name }}</div>
-                                    <small class="text-muted">{{ u.email }}</small>
-                                </td>
-                                <td>
-                                    {% if u.is_admin_role %}
-                                        <span class="badge badge-role-admin px-2 py-1 rounded-pill">Admin</span>
-                                    {% else %}
-                                        <span class="badge badge-role-employee px-2 py-1 rounded-pill">Employee</span>
-                                    {% endif %}
-                                </td>
-                                <td>{{ u.department|default:"--" }}</td>
-                                <td><code>{{ u.employee_id|default:"--" }}</code></td>
-                                <td class="small text-muted">{{ u.date_joined|date:"M d, Y" }}</td>
-                            </tr>
+                        {% for rec in recent_attendance %}
+                        <tr>
+                            <td>
+                                <div class="fw-semibold small">{{ rec.user.display_name }}</div>
+                                <small class="text-muted">{{ rec.user.department|default:"—" }}</small>
+                            </td>
+                            <td class="small">{{ rec.date|date:"M d, Y" }}</td>
+                            <td class="small">{{ rec.clock_in|time:"h:i A" }}</td>
+                            <td class="small">
+                                {% if rec.clock_out %}{{ rec.clock_out|time:"h:i A" }}
+                                {% else %}<span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle small">In Progress</span>{% endif %}
+                            </td>
+                            <td class="small fw-semibold">
+                                {% if rec.total_hours %}{{ rec.total_hours }}{% else %}—{% endif %}
+                            </td>
+                            <td>
+                                <span class="badge {{ rec.status_badge_class }} px-2 py-1 rounded-pill small">
+                                    {{ rec.get_status_display }}
+                                </span>
+                            </td>
+                        </tr>
                         {% empty %}
-                            <tr>
-                                <td colspan="5" class="text-center py-4 text-muted">No registered personnel found.</td>
-                            </tr>
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted">
+                                <i class="bi bi-calendar-x d-block fs-2 opacity-50 mb-2"></i>
+                                No attendance records found.
+                            </td>
+                        </tr>
                         {% endfor %}
                     </tbody>
                 </table>
@@ -134,34 +142,57 @@
         </div>
     </div>
 
+    <!-- Sidebar: Recent Users + Quick Actions -->
     <div class="col-lg-4">
         <div class="card border-0 shadow-sm mb-4">
             <div class="card-header bg-white py-3">
-                <h5 class="fw-bold mb-0"><i class="bi bi-gear-fill text-primary me-2"></i>Admin Quick Actions</h5>
+                <h5 class="fw-bold mb-0"><i class="bi bi-person-lines-fill text-primary me-2"></i>Recently Registered</h5>
+            </div>
+            <div class="card-body p-3">
+                {% for u in recent_users %}
+                <div class="d-flex align-items-center gap-2 mb-2 pb-2 {% if not forloop.last %}border-bottom{% endif %}">
+                    <div class="bg-primary-subtle text-primary rounded-circle d-flex align-items-center justify-content-center" style="width:36px;height:36px;flex-shrink:0;">
+                        <i class="bi bi-person-fill"></i>
+                    </div>
+                    <div class="overflow-hidden">
+                        <div class="fw-semibold small text-truncate">{{ u.display_name }}</div>
+                        <div class="text-muted" style="font-size:.74rem;">
+                            {% if u.is_admin_role %}
+                                <span class="badge badge-role-admin px-1 rounded-pill">Admin</span>
+                            {% else %}
+                                <span class="badge badge-role-employee px-1 rounded-pill">Employee</span>
+                            {% endif %}
+                            &nbsp;{{ u.date_joined|date:"M d, Y" }}
+                        </div>
+                    </div>
+                </div>
+                {% empty %}
+                <p class="text-muted text-center mb-0 small py-2">No registered personnel.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-header bg-white py-3">
+                <h5 class="fw-bold mb-0"><i class="bi bi-gear-fill text-primary me-2"></i>Quick Actions</h5>
             </div>
             <div class="card-body">
                 <div class="d-grid gap-2">
-                    <button class="btn btn-outline-primary text-start p-3" type="button" disabled>
+                    <a href="{% url 'my_attendance_list' %}" class="btn btn-outline-primary text-start p-3">
+                        <i class="bi bi-calendar3 me-2 fs-5"></i>
+                        <span class="fw-semibold">View Attendance Logs</span>
+                        <div class="small text-muted">Browse, filter and audit all records</div>
+                    </a>
+                    <button class="btn btn-outline-success text-start p-3" type="button" disabled>
                         <i class="bi bi-file-earmark-spreadsheet me-2 fs-5"></i>
                         <span class="fw-semibold">Generate Payroll Report</span>
-                        <div class="small text-muted">Exports CSV / Excel with timestamp calculations</div>
+                        <div class="small text-muted">Exports CSV/Excel — coming in PD3</div>
                     </button>
-                    <button class="btn btn-outline-success text-start p-3" type="button" disabled>
-                        <i class="bi bi-calendar-check me-2 fs-5"></i>
-                        <span class="fw-semibold">Review Leave Requests</span>
-                        <div class="small text-muted">Approve or decline staff leave applications</div>
-                    </button>
-                    <button class="btn btn-outline-dark text-start p-3" type="button" disabled>
-                        <i class="bi bi-qr-code-scan me-2 fs-5"></i>
-                        <span class="fw-semibold">Attendance Log Station</span>
-                        <div class="small text-muted">Kiosk mode for campus entrance clocking</div>
-                    </button>
-                </div>
-                <div class="alert alert-info mt-3 mb-0 small">
-                    <i class="bi bi-info-circle me-1"></i>Attendance logging and payroll generation modules will be activated in upcoming project phases.
                 </div>
             </div>
         </div>
     </div>
 </div>
 {% endblock %}
+
+

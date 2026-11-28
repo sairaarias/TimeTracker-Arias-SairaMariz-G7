@@ -2,6 +2,9 @@ from django.shortcuts import render, redirect
 from django.contrib.auth import login as auth_login, logout as auth_logout
 from django.contrib.auth.decorators import login_required
 from django.contrib import messages
+from django.db.models import Sum
+from django.utils import timezone
+
 from .models import CustomUser
 from .forms import RegistrationForm, LoginForm, UserProfileUpdateForm
 from .decorators import admin_required, employee_required
@@ -87,13 +90,24 @@ def admin_dashboard_view(request):
     Role-Based Dashboard for Administrators.
     Protected so employees cannot access it.
     """
+    from attendance.models import AttendanceRecord
+
+    today = timezone.localdate()
     total_staff = CustomUser.objects.filter(role=CustomUser.Role.EMPLOYEE).count()
     admins_count = CustomUser.objects.filter(role=CustomUser.Role.ADMIN).count()
+    today_records = AttendanceRecord.objects.filter(date=today).select_related('user')
+    present_today = today_records.count()
+    pending_clockout = today_records.filter(clock_out__isnull=True).count()
+    recent_attendance = AttendanceRecord.objects.select_related('user', 'shift').order_by('-date', '-clock_in')[:10]
 
     context = {
         'total_staff': total_staff,
         'admins_count': admins_count,
         'recent_users': CustomUser.objects.order_by('-date_joined')[:5],
+        'present_today': present_today,
+        'pending_clockout': pending_clockout,
+        'recent_attendance': recent_attendance,
+        'today': today,
     }
     return render(request, 'accounts/admin_dashboard.html', context)
 
@@ -103,10 +117,32 @@ def admin_dashboard_view(request):
 def employee_dashboard_view(request):
     """
     Role-Based Dashboard for Employees / Staff.
-    Protected so unauthorized users cannot access it.
+    Shows live clock, today's attendance status, and recent attendance history.
     """
+    from attendance.models import AttendanceRecord, WorkShift
+    from attendance.forms import ClockInForm, ClockOutForm
+
+    today = timezone.localdate()
+    today_record = AttendanceRecord.objects.filter(user=request.user, date=today).select_related('shift').first()
+    recent_records = AttendanceRecord.objects.filter(user=request.user).select_related('shift').order_by('-date', '-clock_in')[:7]
+    total_hours = AttendanceRecord.objects.filter(user=request.user).aggregate(total=Sum('total_hours'))['total'] or 0
+    days_present = AttendanceRecord.objects.filter(user=request.user).count()
+
+    clock_in_form = None
+    clock_out_form = None
+    if today_record is None:
+        clock_in_form = ClockInForm(user=request.user)
+    elif not today_record.is_clocked_out:
+        clock_out_form = ClockOutForm(record=today_record)
+
     context = {
         'employee': request.user,
+        'today_record': today_record,
+        'clock_in_form': clock_in_form,
+        'clock_out_form': clock_out_form,
+        'recent_records': recent_records,
+        'total_hours': total_hours,
+        'days_present': days_present,
     }
     return render(request, 'accounts/employee_dashboard.html', context)
 

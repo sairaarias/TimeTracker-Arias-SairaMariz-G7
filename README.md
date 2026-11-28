@@ -1,39 +1,64 @@
-# TimeTracker (IM2 Project - Phase 1)
+# TimeTracker – Smart Attendance & Time Logging System
 
-**TimeTracker** is a web-based attendance and leave management system designed to modernize how schools and small organizations handle employee attendance. It replaces manual paper logbooks and outdated card systems with a reliable digital solution that eliminates buddy-punching and human error.
+**TimeTracker** is a full-stack Django web application designed to digitize attendance and time logging for teachers and employees in schools and small organizations. It replaces manual paper logbooks, DTRs, and inaccurate punch cards with a tamper-aware digital attendance system that eliminates buddy-punching and automates hours computation.
 
 ## Technology Stack
-- **Backend & Frontend:** Full Stack Django (Python 3.15) with Django Templates
-- **Styling:** Bootstrap 5, Bootstrap Icons, Custom CSS
+- **Backend & Frontend:** Full Stack Django 6.1 (Python 3.15) with Django Templates
+- **Styling:** Bootstrap 5.3, Bootstrap Icons, Custom CSS
 - **Database:** PostgreSQL / Supabase (configured via `dj-database-url` and `psycopg`)
 - **Authentication:** Django Built-in Authentication with Custom User Model (`CustomUser`)
 
 ---
 
-## Phase 1: Account Feature Implementation
+## Core Feature – Attendance Clock-In / Clock-Out (Project Development 2)
+
+The core feature of TimeTracker is **digital attendance logging**: employees clock in and out through the web UI, the system records exact timestamps, computes total hours rendered, determines punctuality against a configurable work shift, and maintains a full audit trail of all clock events.
+
+### Feature Capabilities
+| Capability | Details |
+|---|---|
+| **Clock In** | Employee selects a work shift, work mode (On-Site / Remote / Official Business), and optional notes. The system records the exact server-side timestamp and automatically sets the status to **On Time** or **Late** based on shift grace period. |
+| **Clock Out** | Employee submits a clock-out form; total hours are computed and stored in decimal format. |
+| **My Attendance Log** | Full filterable/searchable list of personal records (by status, date range, keyword). |
+| **Record Detail & Audit Trail** | View clock-in time, clock-out time, total hours, work mode, shift, and a chronological audit log of all events. |
+| **Edit Record** | Employee can update work mode and notes on any unverified record. |
+| **Delete Record** | Employee can delete their own unverified record (with confirmation page). |
+| **Admin Oversight** | Admin dashboard shows live counts: total employees, present today, still on shift. |
+| **Role-Based Access** | Only `EMPLOYEE` role users can access clock-in/out endpoints. Admins can read all records. |
+| **One Record Per Day** | Database-level `UniqueConstraint` prevents duplicate daily records. |
+
+### Models (ERD)
+```
+CustomUser (accounts)
+    └─< AttendanceRecord (attendance)
+            ├─> WorkShift (attendance)
+            ├─> AttendanceAuditLog (attendance)
+            └─> verified_by → CustomUser
+```
+
+---
+
+## Standard Features (Project Development 1)
 
 ### 1. Account Registration
-- User registration with validation: required fields, unique username, unique and valid email, matching password confirmation.
-- Password hashing using Django's built-in secure password management (`PBKDF2SHA256`).
-- Role assignment (`Administrator` or `Employee`).
-- Success and error feedback using the Django messages framework.
+- Required fields, unique username, unique and valid email, matching password confirmation.
+- Password hashing using Django's built-in PBKDF2SHA256.
+- Role assignment (Administrator or Employee).
+- Success and error feedback via the Django messages framework.
 
 ### 2. Login / Logout
-- Secure authentication supporting username and email login.
-- Feedback on invalid credentials.
+- Supports username **and** email login.
 - Safe logout terminating active sessions.
-- View protection with `@login_required` (redirects unauthenticated users to `/accounts/login/`).
+- View protection with `@login_required`.
 
 ### 3. Role-Based User Dashboards
-- Separate dashboards for **Administrator** and **Employee**:
-  - **Admin Dashboard (`/accounts/dashboard/admin/`)**: Overview metrics, staff attendance management, leave approval queues, payroll-ready reporting shortcuts.
-  - **Employee Dashboard (`/accounts/dashboard/employee/`)**: Clock in/out interface preview, personal attendance history, leave request status, profile shortcut.
-- Access control decorator (`@role_required`) prevents cross-role URL tampering (e.g., employees cannot access the admin dashboard).
+- **Admin Dashboard** (`/accounts/dashboard/admin/`): live attendance counts, recent records table, quick actions.
+- **Employee Dashboard** (`/accounts/dashboard/employee/`): functional clock-in/out terminal with live clock, today's status, and recent log.
+- `@role_required` decorator prevents cross-role URL access.
 
 ### 4. User Profile
-- View profile details (`/accounts/profile/`).
-- Update profile information (`/accounts/profile/edit/`), including first name, last name, email, contact number, department, and profile photo.
-- Strict isolation: users can only view and edit their own profile.
+- View (`/accounts/profile/`) and edit (`/accounts/profile/edit/`) personal details and profile photo.
+- Strict ownership: users can only view and edit their own profile.
 
 ---
 
@@ -64,25 +89,73 @@ pip install -r requirements.txt
 ### 4. Configure Environment Variables
 Copy `.env.example` to `.env`:
 ```bash
-cp .env.example .env
+cp .env.example .env   # or: copy .env.example .env  (Windows)
 ```
-Update your database configuration in `.env` with your **Supabase** or **PostgreSQL** connection string:
+Update your database in `.env`:
 ```env
 SECRET_KEY=your-django-secret-key-here
 DEBUG=True
 ALLOWED_HOSTS=localhost,127.0.0.1
 DATABASE_URL=postgresql://postgres:[PASSWORD]@[HOST]:5432/postgres
 ```
+> Leave `DATABASE_URL` blank or unset to use the SQLite fallback for local development.
 
 ### 5. Run Migrations & Create Superuser
 ```bash
-python manage.py makemigrations accounts
+python manage.py makemigrations
 python manage.py migrate
 python manage.py createsuperuser
 ```
+> Migrations automatically seed 3 default work shifts (Regular Office, Faculty Morning, Mid-Day Support).
 
 ### 6. Run the Development Server
 ```bash
 python manage.py runserver
 ```
 Visit `http://127.0.0.1:8000/` in your browser.
+
+---
+
+## Branching Strategy
+| Branch | Purpose |
+|---|---|
+| `main` | Stable, production-ready code only |
+| `develop` | Integration branch — merges from feature branches |
+| `feature/attendance-clock-in-out` | Core attendance feature vertical slice |
+| `feature/docs-and-tests` | PD2 completion report and additional tests |
+
+---
+
+## Running Tests
+```bash
+python manage.py test
+```
+Runs 39 automated tests across the `accounts` and `attendance` apps covering registration, login, role access control, user profile, clock-in/out CRUD, audit logging, ownership enforcement, and input validation.
+
+---
+
+## Project Structure
+```
+TimeTracker-Arias-SairaMariz-G7/
+├── accounts/           # CustomUser model, auth views, role dashboards, profile
+├── attendance/         # WorkShift, AttendanceRecord, AttendanceAuditLog, clock-in/out views
+├── templates/
+│   ├── base.html
+│   ├── home.html
+│   ├── accounts/       # login, register, dashboards, profile templates
+│   └── attendance/     # attendance list, detail, edit, delete templates
+├── static/css/
+├── docs/               # PD2 Completion Report PDF
+├── manage.py
+├── requirements.txt
+└── .env.example
+```
+
+---
+
+## IM2 Project Information
+- **System:** TimeTracker – Smart Attendance and Time Logging System
+- **Student:** Arias, Saira Mariz C.
+- **Section:** G7
+- **Course:** IT317 – Project Development
+- **Repository:** [TimeTracker-Arias-SairaMariz-G7](https://github.com/sairaarias/TimeTracker-Arias-SairaMariz-G7)
