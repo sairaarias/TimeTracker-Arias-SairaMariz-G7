@@ -1,148 +1,171 @@
 ﻿{% extends 'base.html' %}
 
-{% block title %}My Attendance Log – TimeTracker{% endblock %}
+{% block title %}My Attendance Log — TimeTracker{% endblock %}
 
 {% block extra_css %}
 <style>
-    .filter-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
-    .stat-pill { border-radius: 10px; padding: .6rem 1.1rem; }
+    .tt-pill-input {
+        border-radius: 999px !important;
+        padding-left: 1.1rem !important;
+        padding-right: 1.1rem !important;
+    }
+    .tt-filter-pill {
+        border-radius: 999px;
+        padding: 0.45rem 1.1rem;
+        font-size: 0.82rem;
+        font-weight: 700;
+        border: 1px solid var(--border);
+        background: var(--bg2);
+        color: var(--text-dim);
+        text-decoration: none;
+    }
+    .tt-filter-pill.active,
+    .tt-filter-pill:hover {
+        background: var(--green);
+        color: #0E1710;
+        border-color: var(--green);
+    }
 </style>
 {% endblock %}
 
 {% block content %}
-<div class="d-flex align-items-center justify-content-between mb-4 flex-wrap gap-2">
-    <div>
-        <h2 class="fw-bold mb-0"><i class="bi bi-calendar3 text-primary me-2"></i>My Attendance Log</h2>
-        <p class="text-muted mb-0">Your complete digital attendance history.</p>
-    </div>
-    <a href="{% url 'employee_dashboard' %}" class="btn btn-outline-secondary">
-        <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
-    </a>
-</div>
+<div class="row justify-content-center">
+    <div class="col-xl-10">
+        <!-- Header -->
+        <div class="d-flex align-items-end justify-content-between mb-4 flex-wrap gap-2">
+            <div>
+                <div class="eyebrow mb-1">ATTENDANCE HISTORY</div>
+                <h2 class="fw-bold mb-0">My Attendance Log</h2>
+                <p class="text-muted small mb-0 mt-1">{{ user.display_name }} &bull; Complete digital time record history</p>
+            </div>
+            <a href="{% url 'employee_dashboard' %}" class="btn btn-dark-surface btn-sm px-3 py-2">
+                <i class="bi bi-arrow-left me-1"></i>Back to Dashboard
+            </a>
+        </div>
 
-<!-- Summary Stats -->
-<div class="row g-3 mb-4">
-    <div class="col-sm-3">
-        <div class="card border-0 shadow-sm p-3 text-center">
-            <div class="text-muted small fw-bold text-uppercase">Total Records</div>
-            <div class="fs-2 fw-bold text-dark mt-1">{{ total_records }}</div>
+        <!-- Summary Stats -->
+        <div class="row g-3 mb-4">
+            <div class="col-6 col-md-3">
+                <div class="tt-stat-box text-center">
+                    <div class="n">{{ total_records }}</div>
+                    <div class="l">Total Records</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="tt-stat-box text-center">
+                    <div class="n" style="color:var(--green);">{{ on_time_count }}</div>
+                    <div class="l">On Time</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="tt-stat-box text-center">
+                    <div class="n" style="color:var(--amber);">{{ late_count }}</div>
+                    <div class="l">Late</div>
+                </div>
+            </div>
+            <div class="col-6 col-md-3">
+                <div class="tt-stat-box text-center">
+                    <div class="n">{{ total_hours }}</div>
+                    <div class="l">Total Hours</div>
+                </div>
+            </div>
         </div>
-    </div>
-    <div class="col-sm-3">
-        <div class="card border-0 shadow-sm p-3 text-center">
-            <div class="text-muted small fw-bold text-uppercase">On Time</div>
-            <div class="fs-2 fw-bold text-success mt-1">{{ on_time_count }}</div>
-        </div>
-    </div>
-    <div class="col-sm-3">
-        <div class="card border-0 shadow-sm p-3 text-center">
-            <div class="text-muted small fw-bold text-uppercase">Late</div>
-            <div class="fs-2 fw-bold text-warning mt-1">{{ late_count }}</div>
-        </div>
-    </div>
-    <div class="col-sm-3">
-        <div class="card border-0 shadow-sm p-3 text-center">
-            <div class="text-muted small fw-bold text-uppercase">Total Hours</div>
-            <div class="fs-2 fw-bold text-primary mt-1">{{ total_hours }}</div>
-        </div>
-    </div>
-</div>
 
-<!-- Filter Form -->
-<div class="filter-card p-3 mb-4">
-    <form method="get" class="row g-2 align-items-end">
-        <div class="col-sm-3">
-            <label class="form-label small fw-semibold">Status</label>
-            <select name="status" class="form-select form-select-sm">
-                <option value="">All Statuses</option>
-                {% for val, label in status_choices %}
-                    <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
-                {% endfor %}
-            </select>
+        <!-- Filter Card -->
+        <div class="card p-3 mb-4">
+            <form method="get" class="row g-2 align-items-end">
+                <div class="col-md-4">
+                    <label class="form-label">Search Notes / Shift</label>
+                    <input type="text" name="q" value="{{ query }}" placeholder="Search by shift or notes..." class="form-control form-control-sm tt-pill-input">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">Status</label>
+                    <select name="status" class="form-select form-select-sm">
+                        <option value="">All Statuses</option>
+                        {% for val, label in status_choices %}
+                            <option value="{{ val }}" {% if status_filter == val %}selected{% endif %}>{{ label }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">From</label>
+                    <input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm">
+                </div>
+                <div class="col-md-2">
+                    <label class="form-label">To</label>
+                    <input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm">
+                </div>
+                <div class="col-md-2 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm flex-fill">Filter</button>
+                    <a href="{% url 'my_attendance_list' %}" class="btn btn-outline-secondary btn-sm flex-fill">Clear</a>
+                </div>
+            </form>
         </div>
-        <div class="col-sm-2">
-            <label class="form-label small fw-semibold">Date From</label>
-            <input type="date" name="date_from" value="{{ date_from }}" class="form-control form-control-sm">
-        </div>
-        <div class="col-sm-2">
-            <label class="form-label small fw-semibold">Date To</label>
-            <input type="date" name="date_to" value="{{ date_to }}" class="form-control form-control-sm">
-        </div>
-        <div class="col-sm-3">
-            <label class="form-label small fw-semibold">Search Notes / Shift</label>
-            <input type="text" name="q" value="{{ query }}" placeholder="e.g. Regular Office..." class="form-control form-control-sm">
-        </div>
-        <div class="col-sm-2 d-flex gap-2">
-            <button type="submit" class="btn btn-primary btn-sm flex-fill"><i class="bi bi-search me-1"></i>Filter</button>
-            <a href="{% url 'my_attendance_list' %}" class="btn btn-outline-secondary btn-sm flex-fill">Clear</a>
-        </div>
-    </form>
-</div>
 
-<!-- Records Table -->
-<div class="card border-0 shadow-sm">
-    <div class="table-responsive">
-        <table class="table align-middle table-hover mb-0">
-            <thead class="table-light">
-                <tr>
-                    <th>Date</th>
-                    <th>Shift</th>
-                    <th>Clock In</th>
-                    <th>Clock Out</th>
-                    <th>Hours</th>
-                    <th>Status</th>
-                    <th>Mode</th>
-                    <th class="text-end">Actions</th>
-                </tr>
-            </thead>
-            <tbody>
-                {% for rec in records %}
-                <tr>
-                    <td><div class="fw-semibold">{{ rec.date|date:"M d, Y" }}</div>
-                        <small class="text-muted">{{ rec.date|date:"l" }}</small></td>
-                    <td>{{ rec.shift.name|default:"—" }}</td>
-                    <td>{{ rec.clock_in|time:"h:i A" }}</td>
-                    <td>
-                        {% if rec.clock_out %}
-                            {{ rec.clock_out|time:"h:i A" }}
-                        {% else %}
-                            <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle">In Progress</span>
-                        {% endif %}
-                    </td>
-                    <td>
-                        {% if rec.total_hours %}
-                            <strong>{{ rec.total_hours }}</strong><small class="text-muted"> hrs</small>
-                        {% else %}—{% endif %}
-                    </td>
-                    <td>
-                        <span class="badge {{ rec.status_badge_class }} px-2 py-1 rounded-pill">
-                            {{ rec.get_status_display }}
-                        </span>
-                        {% if rec.is_verified %}
-                            <i class="bi bi-patch-check-fill text-primary ms-1" title="Admin Verified"></i>
-                        {% endif %}
-                    </td>
-                    <td><small>{{ rec.get_work_mode_display }}</small></td>
-                    <td class="text-end">
-                        <a href="{% url 'attendance_detail' rec.pk %}" class="btn btn-outline-primary btn-sm py-0 px-2" title="View"><i class="bi bi-eye"></i></a>
-                        {% if not rec.is_verified %}
-                        <a href="{% url 'attendance_edit' rec.pk %}" class="btn btn-outline-secondary btn-sm py-0 px-2 ms-1" title="Edit"><i class="bi bi-pencil"></i></a>
-                        <a href="{% url 'attendance_delete' rec.pk %}" class="btn btn-outline-danger btn-sm py-0 px-2 ms-1" title="Delete"><i class="bi bi-trash"></i></a>
-                        {% endif %}
-                    </td>
-                </tr>
-                {% empty %}
-                <tr>
-                    <td colspan="8" class="text-center py-5 text-muted">
-                        <i class="bi bi-calendar-x fs-2 d-block mb-2 opacity-50"></i>
-                        No attendance records found{% if status_filter or date_from or date_to or query %} for the selected filters{% endif %}.
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <!-- Records Table Card -->
+        <div class="card">
+            <div class="table-responsive">
+                <table class="table align-middle table-hover mb-0">
+                    <thead class="table-light">
+                        <tr>
+                            <th class="ps-4">Date</th>
+                            <th>Time In &ndash; Out</th>
+                            <th>Shift &amp; Mode</th>
+                            <th>Hours</th>
+                            <th>Status</th>
+                            <th class="pe-4 text-end">Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for rec in records %}
+                        <tr>
+                            <td class="ps-4">
+                                <div class="fw-bold text-dark">{{ rec.date|date:"M d, Y" }}</div>
+                                <div class="mono text-muted" style="font-size:0.72rem;">{{ rec.date|date:"D"|upper }}</div>
+                            </td>
+                            <td class="mono small">
+                                {{ rec.clock_in|time:"h:i A" }} &ndash;
+                                {% if rec.clock_out %}
+                                    {{ rec.clock_out|time:"h:i A" }}
+                                {% else %}
+                                    <span style="color:var(--amber);">In Progress</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="small fw-semibold text-dark">{{ rec.shift.name|default:"—" }}</div>
+                                <div class="text-muted" style="font-size:0.74rem;">{{ rec.get_work_mode_display }}</div>
+                            </td>
+                            <td class="mono small fw-bold">
+                                {% if rec.total_hours %}{{ rec.total_hours }} hrs{% else %}&mdash;{% endif %}
+                            </td>
+                            <td>
+                                <span class="badge {{ rec.status_badge_class }} px-3 py-1 rounded-pill mono">
+                                    {{ rec.get_status_display }}
+                                </span>
+                                {% if rec.is_verified %}
+                                    <i class="bi bi-patch-check-fill ms-1" style="color:var(--green);" title="Admin Verified"></i>
+                                {% endif %}
+                            </td>
+                            <td class="pe-4 text-end">
+                                <a href="{% url 'attendance_detail' rec.pk %}" class="btn btn-dark-surface btn-sm py-1 px-2" title="View"><i class="bi bi-eye"></i></a>
+                                {% if not rec.is_verified %}
+                                <a href="{% url 'attendance_edit' rec.pk %}" class="btn btn-dark-surface btn-sm py-1 px-2 ms-1" title="Edit"><i class="bi bi-pencil"></i></a>
+                                <a href="{% url 'attendance_delete' rec.pk %}" class="btn btn-outline-danger btn-sm py-1 px-2 ms-1" title="Delete"><i class="bi bi-trash"></i></a>
+                                {% endif %}
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr>
+                            <td colspan="6" class="text-center py-5 text-muted">
+                                <i class="bi bi-calendar-x fs-2 d-block mb-2 opacity-50"></i>
+                                No attendance records found{% if status_filter or date_from or date_to or query %} for the selected filters{% endif %}.
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
     </div>
 </div>
 {% endblock %}
-
-
