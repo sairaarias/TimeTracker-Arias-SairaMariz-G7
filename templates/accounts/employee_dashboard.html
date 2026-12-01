@@ -1,92 +1,219 @@
-{% extends 'base.html' %}
+﻿{% extends 'base.html' %}
 
-{% block title %}Employee Dashboard - TimeTracker{% endblock %}
+{% block title %}Dashboard — TimeTracker{% endblock %}
+
+{% block extra_css %}
+<style>
+    .tt-clock-circle {
+        width: 72px;
+        height: 72px;
+        border-radius: 50%;
+        border: 2.5px solid var(--green);
+        background: var(--green-soft);
+        color: var(--green);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 1.9rem;
+    }
+    .tt-elapsed {
+        font-family: 'JetBrains Mono', monospace;
+        font-size: 2.6rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        color: var(--text);
+    }
+</style>
+{% endblock %}
 
 {% block content %}
-<div class="row mb-4 align-items-center">
-    <div class="col-md-8">
-        <div class="d-flex align-items-center mb-1">
-            <h2 class="fw-bold mb-0 me-3">Employee Dashboard</h2>
-            <span class="badge badge-role-employee px-3 py-2 rounded-pill">
-                <i class="bi bi-person-badge-fill me-1"></i>Staff Member
-            </span>
-        </div>
-        <p class="text-muted mb-0">Welcome, <strong>{{ employee.display_name }}</strong> &bull; {{ employee.department|default:"General Staff" }} &bull; ID: <code>{{ employee.employee_id|default:"N/A" }}</code></p>
-    </div>
-    <div class="col-md-4 text-md-end mt-3 mt-md-0">
-        <a href="{% url 'profile' %}" class="btn btn-outline-secondary me-2">
-            <i class="bi bi-person me-1"></i>My Profile
-        </a>
-        <a href="{% url 'logout' %}" class="btn btn-danger">
-            <i class="bi bi-box-arrow-right me-1"></i>Log Out
-        </a>
-    </div>
-</div>
-
-<div class="row g-4">
-    <!-- Today's Clock In / Clock Out Station -->
-    <div class="col-lg-5">
-        <div class="card border-0 shadow-sm text-center p-4">
-            <div class="card-body">
-                <div class="badge bg-light text-secondary border px-3 py-2 rounded-pill mb-3">
-                    <i class="bi bi-geo-alt me-1"></i>Attendance Terminal
-                </div>
-                <h6 class="text-muted text-uppercase fw-bold small">Current System Time</h6>
-                <div id="liveClock" class="display-5 fw-bold text-dark my-2">--:--:--</div>
-                <div id="liveDate" class="text-muted small mb-4">Loading date...</div>
-
-                <div class="d-grid gap-3">
-                    <button class="btn btn-success btn-lg py-3 fw-bold shadow-sm" type="button" disabled>
-                        <i class="bi bi-box-arrow-in-right me-2"></i>CLOCK IN
-                    </button>
-                    <button class="btn btn-outline-danger btn-lg py-3 fw-bold" type="button" disabled>
-                        <i class="bi bi-box-arrow-right me-2"></i>CLOCK OUT
-                    </button>
-                </div>
-
-                <div class="alert alert-warning mt-4 mb-0 small text-start">
-                    <i class="bi bi-shield-lock-fill me-1"></i><strong>Tamper-Proof Logging:</strong> Digital punch-in verifies timestamp and prevents buddy-punching. Full attendance logging will connect in Phase 2.
-                </div>
+<div class="row justify-content-center">
+    <div class="col-xl-10">
+        <!-- Header -->
+        <div class="d-flex flex-wrap align-items-end justify-content-between mb-4 gap-3">
+            <div>
+                <div class="eyebrow mb-1">DASHBOARD</div>
+                <h2 class="fw-bold mb-1">Good day, {{ employee.display_name }}</h2>
+                <p class="text-muted mb-0 small">
+                    Here's a snapshot of your attendance today and your overall log
+                    {% if employee.department %} &bull; {{ employee.department }}{% endif %}
+                    {% if employee.employee_id %} &bull; <code>{{ employee.employee_id }}</code>{% endif %}
+                </p>
+            </div>
+            <div class="d-flex gap-2">
+                <a href="{% url 'my_attendance_list' %}" class="btn btn-dark-surface btn-sm px-3 py-2">
+                    <i class="bi bi-clock-history me-1"></i>History
+                </a>
+                <a href="{% url 'profile' %}" class="btn btn-outline-secondary btn-sm px-3 py-2">
+                    <i class="bi bi-person me-1"></i>Profile
+                </a>
             </div>
         </div>
-    </div>
 
-    <!-- Quick Stats & History -->
-    <div class="col-lg-7">
+        <!-- 3-Column Stat Row -->
         <div class="row g-3 mb-4">
-            <div class="col-sm-4">
-                <div class="card p-3 border-0 shadow-sm text-center">
-                    <div class="text-muted small fw-bold">Days Present</div>
-                    <div class="fs-2 fw-bold text-primary mt-1">--</div>
-                    <small class="text-muted">This month</small>
+            <div class="col-4">
+                <div class="tt-stat-box">
+                    <div class="n">
+                        {% if today_record %}
+                            {% if today_record.is_clocked_out %}Done{% else %}In{% endif %}
+                        {% else %}
+                            0:00
+                        {% endif %}
+                    </div>
+                    <div class="l">Status today</div>
                 </div>
             </div>
-            <div class="col-sm-4">
-                <div class="card p-3 border-0 shadow-sm text-center">
-                    <div class="text-muted small fw-bold">Hours Logged</div>
-                    <div class="fs-2 fw-bold text-success mt-1">0.0</div>
-                    <small class="text-muted">Regular hours</small>
+            <div class="col-4">
+                <div class="tt-stat-box">
+                    <div class="n">{{ total_hours|floatformat:1 }}</div>
+                    <div class="l">Hours logged</div>
                 </div>
             </div>
-            <div class="col-sm-4">
-                <div class="card p-3 border-0 shadow-sm text-center">
-                    <div class="text-muted small fw-bold">Leave Credits</div>
-                    <div class="fs-2 fw-bold text-info mt-1">15.0</div>
-                    <small class="text-muted">Available days</small>
+            <div class="col-4">
+                <div class="tt-stat-box">
+                    <div class="n">{{ days_present }}</div>
+                    <div class="l">Days present</div>
                 </div>
             </div>
         </div>
 
-        <div class="card border-0 shadow-sm">
-            <div class="card-header bg-white py-3 d-flex justify-content-between align-items-center">
-                <h5 class="fw-bold mb-0"><i class="bi bi-calendar3 text-primary me-2"></i>My Recent Attendance Log</h5>
-                <span class="badge bg-light text-dark border">Recent</span>
+        <div class="row g-4">
+            <!-- Today Card -->
+            <div class="col-lg-6">
+                <div class="card p-4 h-100">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <h5 class="fw-bold mb-0">Today</h5>
+                        <span id="liveDate" class="mono small text-muted">Loading date...</span>
+                    </div>
+
+                    {% if today_record %}
+                        {% if not today_record.is_clocked_out %}
+                            <!-- Active Clocked-In State -->
+                            <div class="text-center py-2">
+                                <div class="tt-status-pill mb-3">
+                                    <span class="led"></span> CLOCKED IN
+                                </div>
+                                <div id="elapsedTimer" class="tt-elapsed my-1" data-start="{{ today_record.clock_in|date:'c' }}">00:00:00</div>
+                                <div class="mono small text-muted mb-2">
+                                    Since {{ today_record.clock_in|time:"h:i A" }} &bull; {{ today_record.shift.name|default:"Regular Shift" }} &bull; {{ today_record.get_work_mode_display }}
+                                </div>
+                                <div class="mb-4">
+                                    <span class="badge {{ today_record.status_badge_class }} px-3 py-1 rounded-pill mono">
+                                        {{ today_record.get_status_display }}
+                                    </span>
+                                </div>
+                            </div>
+
+                            <form method="post" action="{% url 'clock_out' %}">
+                                {% csrf_token %}
+                                {% if clock_out_form %}
+                                    <div class="mb-3">
+                                        <label class="form-label">{{ clock_out_form.notes.label }}</label>
+                                        {{ clock_out_form.notes }}
+                                    </div>
+                                {% endif %}
+                                <button type="submit" class="btn btn-amber btn-lg w-100 py-3">
+                                    Clock Out
+                                </button>
+                            </form>
+                        {% else %}
+                            <!-- Completed Today State -->
+                            <div class="text-center py-3">
+                                <div class="tt-status-pill mb-3">
+                                    <span class="led"></span> SHIFT COMPLETE
+                                </div>
+                                <div class="tt-elapsed my-1">{{ today_record.total_hours }}<span class="fs-5 text-muted"> hrs</span></div>
+                                <div class="mono small text-muted mb-3">
+                                    {{ today_record.clock_in|time:"h:i A" }} &ndash; {{ today_record.clock_out|time:"h:i A" }} &bull; {{ today_record.get_work_mode_display }}
+                                </div>
+                                <span class="badge {{ today_record.status_badge_class }} px-3 py-2 rounded-pill mono mb-4">
+                                    {{ today_record.get_status_display }}
+                                </span>
+                                <div class="d-grid gap-2 mt-2">
+                                    <a href="{% url 'attendance_detail' today_record.pk %}" class="btn btn-dark-surface py-2">
+                                        <i class="bi bi-eye me-1"></i>View Today's Record
+                                    </a>
+                                </div>
+                            </div>
+                        {% endif %}
+                    {% else %}
+                        <!-- Ready to Clock In State -->
+                        <div class="text-center mb-3">
+                            <div class="tt-clock-circle mb-2">
+                                <i class="bi bi-clock"></i>
+                            </div>
+                            <div class="small fw-semibold mb-1" style="color:var(--green);">Time In</div>
+                            <div id="liveClock" class="mono fs-4 fw-bold text-dark">--:--:--</div>
+                        </div>
+
+                        <form method="post" action="{% url 'clock_in' %}">
+                            {% csrf_token %}
+                            {% if clock_in_form %}
+                                <div class="mb-3">
+                                    <label class="form-label">{{ clock_in_form.shift.label }} <span class="text-danger">*</span></label>
+                                    {{ clock_in_form.shift }}
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">{{ clock_in_form.work_mode.label }} <span class="text-danger">*</span></label>
+                                    {{ clock_in_form.work_mode }}
+                                </div>
+                                <div class="mb-3">
+                                    <label class="form-label">{{ clock_in_form.notes.label }}</label>
+                                    {{ clock_in_form.notes }}
+                                </div>
+                            {% endif %}
+                            <button type="submit" class="btn btn-primary btn-lg w-100 py-3 mt-1">
+                                Clock In Now
+                            </button>
+                        </form>
+                    {% endif %}
+                </div>
             </div>
-            <div class="card-body p-4 text-center">
-                <div class="py-4 text-muted">
-                    <i class="bi bi-calendar-x fs-1 text-secondary opacity-50 d-block mb-2"></i>
-                    <p class="mb-1">No attendance logs recorded yet for this session.</p>
-                    <small>Your clocked hours and history will populate once digital punch-in is recorded.</small>
+
+            <!-- Recent Attendance Feed Card -->
+            <div class="col-lg-6">
+                <div class="card p-4 h-100 d-flex flex-column">
+                    <div class="d-flex align-items-center justify-content-between mb-3">
+                        <h5 class="fw-bold mb-0">Recent attendance</h5>
+                        <a href="{% url 'my_attendance_list' %}" class="small fw-bold text-decoration-none">View all &rarr;</a>
+                    </div>
+
+                    <div class="flex-grow-1">
+                        {% for rec in recent_records %}
+                        <a href="{% url 'attendance_detail' rec.pk %}" class="tt-feed-item">
+                            <div class="tt-feed-icon {% if rec.status == 'LATE' %}late{% else %}ok{% endif %}">
+                                {% if rec.status == 'LATE' %}
+                                    <i class="bi bi-exclamation-lg"></i>
+                                {% else %}
+                                    <i class="bi bi-check-lg"></i>
+                                {% endif %}
+                            </div>
+                            <div class="flex-grow-1 min-w-0">
+                                <div class="fw-bold small text-dark">
+                                    {{ rec.date|date:"M d, Y" }} &middot; {{ rec.get_status_display }}
+                                </div>
+                                <div class="mono text-muted" style="font-size:0.76rem;">
+                                    {{ rec.clock_in|time:"h:i A" }} &ndash; {% if rec.clock_out %}{{ rec.clock_out|time:"h:i A" }}{% else %}In Progress{% endif %}
+                                </div>
+                            </div>
+                            <div class="mono small text-muted text-end">
+                                {% if rec.total_hours %}{{ rec.total_hours }}h{% else %}&mdash;{% endif %}
+                            </div>
+                        </a>
+                        {% empty %}
+                        <div class="text-center py-5 text-muted">
+                            <i class="bi bi-calendar-x fs-2 d-block mb-2 opacity-50"></i>
+                            <div class="small">No attendance records yet.</div>
+                        </div>
+                        {% endfor %}
+                    </div>
+
+                    <div class="mt-3 pt-2">
+                        <a href="{% url 'my_attendance_list' %}" class="btn btn-dark-surface w-100 py-2">
+                            View full history
+                        </a>
+                    </div>
                 </div>
             </div>
         </div>
@@ -98,10 +225,23 @@
 <script>
     function updateClock() {
         const now = new Date();
-        const timeStr = now.toLocaleTimeString();
-        const dateStr = now.toLocaleDateString(undefined, { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
-        document.getElementById('liveClock').textContent = timeStr;
-        document.getElementById('liveDate').textContent = dateStr;
+        const clockEl = document.getElementById('liveClock');
+        const dateEl = document.getElementById('liveDate');
+        if (clockEl) {
+            clockEl.textContent = now.toLocaleTimeString();
+        }
+        if (dateEl) {
+            dateEl.textContent = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+        }
+        const elapsedEl = document.getElementById('elapsedTimer');
+        if (elapsedEl && elapsedEl.dataset.start) {
+            const start = new Date(elapsedEl.dataset.start);
+            const diffSec = Math.max(0, Math.floor((now - start) / 1000));
+            const hrs = String(Math.floor(diffSec / 3600)).padStart(2, '0');
+            const mins = String(Math.floor((diffSec % 3600) / 60)).padStart(2, '0');
+            const secs = String(diffSec % 60).padStart(2, '0');
+            elapsedEl.textContent = `${hrs}:${mins}:${secs}`;
+        }
     }
     updateClock();
     setInterval(updateClock, 1000);
