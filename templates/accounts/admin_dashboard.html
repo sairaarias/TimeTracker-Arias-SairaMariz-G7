@@ -21,9 +21,12 @@
         <a href="{% url 'profile' %}" class="btn btn-dark-surface btn-sm px-3 py-2">
             <i class="bi bi-person me-1"></i>My Profile
         </a>
-        <a href="{% url 'logout' %}" class="btn btn-outline-danger btn-sm px-3 py-2">
-            <i class="bi bi-box-arrow-right me-1"></i>Log Out
-        </a>
+        <form method="post" action="{% url 'logout' %}" class="m-0">
+            {% csrf_token %}
+            <button type="submit" class="btn btn-outline-danger btn-sm px-3 py-2">
+                <i class="bi bi-box-arrow-right me-1"></i>Log Out
+            </button>
+        </form>
     </div>
 </div>
 
@@ -183,7 +186,7 @@
                     <button class="btn btn-dark-surface text-start p-3 opacity-50" type="button" disabled>
                         <i class="bi bi-file-earmark-spreadsheet me-2" style="color:var(--amber);"></i>
                         <span class="fw-bold">Export Payroll Report</span>
-                        <div class="small text-muted mt-1">CSV / PDF export — planned for PD3</div>
+                        <div class="small text-muted mt-1">CSV / PDF export — planned for PD4</div>
                     </button>
                 </div>
             </div>

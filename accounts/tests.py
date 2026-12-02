@@ -127,9 +127,9 @@ class AccountFeatureTests(TestCase):
         self.assertContains(response, 'Invalid')
 
     def test_logout(self):
-        """Logging out terminates the session and redirects to login."""
+        """Logging out via POST terminates the session and redirects to login."""
         self.client.login(username='employee_juan', password='Password123!')
-        response = self.client.get(reverse('logout'))
+        response = self.client.post(reverse('logout'))
         self.assertEqual(response.status_code, 302)
         self.assertRedirects(response, reverse('login'))
 
