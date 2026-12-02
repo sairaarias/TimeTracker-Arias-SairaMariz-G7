@@ -3,7 +3,9 @@ from decimal import Decimal
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxLengthValidator, MaxValueValidator, MinValueValidator
 from django.db import models
+from django.db.models import F, Q
 from django.utils import timezone
 
 
@@ -15,6 +17,7 @@ class WorkShift(models.Model):
     end_time = models.TimeField(verbose_name='Shift End Time')
     grace_period_minutes = models.PositiveIntegerField(
         default=15,
+        validators=[MinValueValidator(0), MaxValueValidator(120)],
         verbose_name='Grace Period (Minutes)',
         help_text='Allowed minutes after shift start before an employee is marked Late.',
     )
@@ -30,12 +33,18 @@ class WorkShift(models.Model):
 
     class Meta:
         ordering = ['start_time', 'name']
+        constraints = [
+            models.CheckConstraint(
+                condition=Q(grace_period_minutes__lte=120),
+                name='workshift_grace_period_max_120',
+            ),
+        ]
 
     def clean(self):
         super().clean()
         if self.start_time and self.end_time and self.start_time == self.end_time:
             raise ValidationError({'end_time': 'Shift end time must differ from shift start time.'})
-        if self.grace_period_minutes > 120:
+        if self.grace_period_minutes is not None and self.grace_period_minutes > 120:
             raise ValidationError({'grace_period_minutes': 'Grace period cannot exceed 120 minutes.'})
 
     def __str__(self):
@@ -62,9 +71,10 @@ class AttendanceRecord(models.Model):
         related_name='attendance_records',
         verbose_name='Employee',
     )
+    # PROTECT preserves historical shift references; deactivate obsolete shifts via is_active=False instead.
     shift = models.ForeignKey(
         WorkShift,
-        on_delete=models.SET_NULL,
+        on_delete=models.PROTECT,
         null=True,
         blank=True,
         related_name='attendance_records',
@@ -85,12 +95,17 @@ class AttendanceRecord(models.Model):
         default=WorkMode.ON_SITE,
         verbose_name='Work Mode',
     )
-    notes = models.TextField(blank=True, verbose_name='Shift / Task Notes')
+    notes = models.TextField(
+        blank=True,
+        validators=[MaxLengthValidator(1000)],
+        verbose_name='Shift / Task Notes',
+    )
     total_hours = models.DecimalField(
         max_digits=5,
         decimal_places=2,
         null=True,
         blank=True,
+        validators=[MinValueValidator(Decimal('0.00')), MaxValueValidator(Decimal('24.00'))],
         verbose_name='Total Hours Rendered',
     )
     is_verified = models.BooleanField(default=False, verbose_name='Admin Verified')
@@ -105,6 +120,7 @@ class AttendanceRecord(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
         null=True,
+        blank=True,
         related_name='created_attendance_records',
     )
     updated_by = models.ForeignKey(
@@ -123,7 +139,17 @@ class AttendanceRecord(models.Model):
             models.UniqueConstraint(
                 fields=['user', 'date'],
                 name='unique_user_daily_attendance',
-            )
+            ),
+            models.CheckConstraint(
+                condition=Q(clock_out__isnull=True) | Q(clock_out__gt=F('clock_in')),
+                name='attendance_clock_out_after_clock_in',
+            ),
+            models.CheckConstraint(
+                condition=Q(total_hours__isnull=True) | (
+                    Q(total_hours__gte=Decimal('0.00')) & Q(total_hours__lte=Decimal('24.00'))
+                ),
+                name='attendance_total_hours_valid_range',
+            ),
         ]
 
     @property
@@ -212,6 +238,7 @@ class AttendanceAuditLog(models.Model):
         settings.AUTH_USER_MODEL,
         on_delete=models.SET_NULL,
         null=True,
+        blank=True,
         related_name='attendance_audit_logs',
     )
     action = models.CharField(max_length=20, choices=ActionType.choices)
