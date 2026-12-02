@@ -653,7 +653,14 @@
                                 <li><a class="dropdown-item mt-1" href="{% url 'profile' %}"><i class="bi bi-person me-2"></i>My Profile</a></li>
                                 <li><a class="dropdown-item" href="{% url 'edit_profile' %}"><i class="bi bi-sliders me-2"></i>Edit Profile</a></li>
                                 <li><hr class="dropdown-divider"></li>
-                                <li><a class="dropdown-item text-danger" href="{% url 'logout' %}"><i class="bi bi-box-arrow-right me-2"></i>Log out</a></li>
+                                <li>
+                                    <form method="post" action="{% url 'logout' %}" class="m-0">
+                                        {% csrf_token %}
+                                        <button type="submit" class="dropdown-item text-danger w-100 text-start border-0 bg-transparent">
+                                            <i class="bi bi-box-arrow-right me-2"></i>Log out
+                                        </button>
+                                    </form>
+                                </li>
                             </ul>
                         </li>
                     {% else %}

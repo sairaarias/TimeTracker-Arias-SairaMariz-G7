@@ -255,7 +255,7 @@ class AttendanceFeatureTests(TestCase):
         self.assertContains(response, 'Time Record')
 
     def test_employee_cannot_view_other_employees_record(self):
-        """An employee attempting to access another employee's record is redirected."""
+        """An employee attempting to access another employee's record receives HTTP 403."""
         other = User.objects.create_user(
             username='other_emp',
             email='other@test.edu',
@@ -272,7 +272,7 @@ class AttendanceFeatureTests(TestCase):
         )
         self._login_employee()
         response = self.client.get(reverse('attendance_detail', args=[other_record.pk]))
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 403)
 
     # ── 7. Update (Edit) ──────────────────────────────────────────────────────
 
@@ -325,7 +325,7 @@ class AttendanceFeatureTests(TestCase):
         self.assertTrue(AttendanceRecord.objects.filter(pk=record.pk).exists())
 
     def test_delete_confirm_page_requires_own_record(self):
-        """GET to the delete confirmation page by another employee is rejected."""
+        """GET to the delete confirmation page by another employee returns HTTP 403."""
         other = User.objects.create_user(
             username='other_emp2',
             email='other2@test.edu',
@@ -342,7 +342,7 @@ class AttendanceFeatureTests(TestCase):
         )
         self._login_employee()
         response = self.client.get(reverse('attendance_delete', args=[record.pk]))
-        self.assertEqual(response.status_code, 302)
+        self.assertEqual(response.status_code, 403)
 
     # ── 9. Admin dashboard integration ───────────────────────────────────────
 

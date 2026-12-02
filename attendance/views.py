@@ -2,9 +2,12 @@ from decimal import Decimal
 
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
-from django.db.models import Q, Sum
+from django.core.exceptions import PermissionDenied
+from django.db import IntegrityError, transaction
+from django.db.models import Count, Q, Sum
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
+from django.views.decorators.http import require_POST
 
 from accounts.decorators import employee_required
 
@@ -17,19 +20,11 @@ def _user_can_access_record(user, record):
     return record.user_id == user.id or user.is_admin_role
 
 
-def _redirect_by_role(user):
-    if user.is_admin_role:
-        return redirect('admin_dashboard')
-    return redirect('employee_dashboard')
-
-
 @login_required
 @employee_required
+@require_POST
 def clock_in_view(request):
-    """Creates a new daily AttendanceRecord for the logged-in employee."""
-    if request.method != 'POST':
-        return redirect('employee_dashboard')
-
+    """Creates a new daily AttendanceRecord and audit log atomically for the logged-in employee."""
     form = ClockInForm(request.POST, user=request.user)
     if form.is_valid():
         now = timezone.now()
@@ -41,15 +36,28 @@ def clock_in_view(request):
         record.created_by = request.user
         record.updated_by = request.user
         record.status = record.determine_punch_status()
-        record.save()
 
-        local_time = timezone.localtime(now).strftime('%I:%M:%S %p')
-        AttendanceAuditLog.objects.create(
-            attendance=record,
-            performed_by=request.user,
-            action=AttendanceAuditLog.ActionType.CLOCK_IN,
-            remarks=f"Clocked in at {local_time} ({record.get_work_mode_display()}) — {record.get_status_display()}.",
-        )
+        try:
+            with transaction.atomic():
+                record.save()
+                local_time = timezone.localtime(now).strftime('%I:%M:%S %p')
+                AttendanceAuditLog.objects.create(
+                    attendance=record,
+                    performed_by=request.user,
+                    action=AttendanceAuditLog.ActionType.CLOCK_IN,
+                    remarks=(
+                        f"Clocked in at {local_time} "
+                        f"({record.get_work_mode_display()}) — {record.get_status_display()}."
+                    ),
+                )
+        except IntegrityError:
+            messages.error(
+                request,
+                'You have already logged an attendance record for today. '
+                'Only one attendance entry per day is permitted.',
+            )
+            return redirect('employee_dashboard')
+
         messages.success(
             request,
             f"Clock-in recorded at {local_time} ({record.get_status_display()}).",
@@ -64,36 +72,44 @@ def clock_in_view(request):
 
 @login_required
 @employee_required
+@require_POST
 def clock_out_view(request):
-    """Completes today's active AttendanceRecord for the logged-in employee."""
-    if request.method != 'POST':
-        return redirect('employee_dashboard')
-
+    """Completes today's active AttendanceRecord and logs the event atomically."""
     today = timezone.localdate()
-    record = AttendanceRecord.objects.filter(user=request.user, date=today).first()
-    form = ClockOutForm(request.POST, record=record)
 
-    if form.is_valid():
-        now = timezone.now()
-        extra_note = (form.cleaned_data.get('notes') or '').strip()
-        if extra_note:
-            record.notes = f"{record.notes}\n[Clock-Out Note] {extra_note}".strip() if record.notes else extra_note
-        record.clock_out = now
-        record.updated_by = request.user
-        record.save()
+    with transaction.atomic():
+        record = (
+            AttendanceRecord.objects.select_for_update()
+            .filter(user=request.user, date=today)
+            .first()
+        )
+        form = ClockOutForm(request.POST, record=record)
 
-        local_time = timezone.localtime(now).strftime('%I:%M:%S %p')
-        AttendanceAuditLog.objects.create(
-            attendance=record,
-            performed_by=request.user,
-            action=AttendanceAuditLog.ActionType.CLOCK_OUT,
-            remarks=f"Clocked out at {local_time}. Total rendered: {record.total_hours} hrs.",
-        )
-        messages.success(
-            request,
-            f"Clock-out recorded at {local_time}. Total hours rendered: {record.total_hours} hrs.",
-        )
-        return redirect('employee_dashboard')
+        if form.is_valid():
+            now = timezone.now()
+            extra_note = (form.cleaned_data.get('notes') or '').strip()
+            if extra_note:
+                record.notes = (
+                    f"{record.notes}\n[Clock-Out Note] {extra_note}".strip()
+                    if record.notes
+                    else extra_note
+                )
+            record.clock_out = now
+            record.updated_by = request.user
+            record.save()
+
+            local_time = timezone.localtime(now).strftime('%I:%M:%S %p')
+            AttendanceAuditLog.objects.create(
+                attendance=record,
+                performed_by=request.user,
+                action=AttendanceAuditLog.ActionType.CLOCK_OUT,
+                remarks=f"Clocked out at {local_time}. Total rendered: {record.total_hours} hrs.",
+            )
+            messages.success(
+                request,
+                f"Clock-out recorded at {local_time}. Total hours rendered: {record.total_hours} hrs.",
+            )
+            return redirect('employee_dashboard')
 
     for error_list in form.errors.values():
         for error in error_list:
@@ -139,8 +155,12 @@ def my_attendance_list_view(request):
                     else:
                         messages.error(request, err)
 
-    summary_qs = AttendanceRecord.objects.filter(user=request.user)
-    total_hours = summary_qs.aggregate(total=Sum('total_hours'))['total'] or Decimal('0.00')
+    summary = AttendanceRecord.objects.filter(user=request.user).aggregate(
+        total_records=Count('id'),
+        on_time_count=Count('id', filter=Q(status=AttendanceRecord.AttendanceStatus.ON_TIME)),
+        late_count=Count('id', filter=Q(status=AttendanceRecord.AttendanceStatus.LATE)),
+        total_hours=Sum('total_hours'),
+    )
 
     context = {
         'records': records,
@@ -149,24 +169,23 @@ def my_attendance_list_view(request):
         'date_from': date_from,
         'date_to': date_to,
         'query': query,
-        'total_records': summary_qs.count(),
-        'on_time_count': summary_qs.filter(status=AttendanceRecord.AttendanceStatus.ON_TIME).count(),
-        'late_count': summary_qs.filter(status=AttendanceRecord.AttendanceStatus.LATE).count(),
-        'total_hours': total_hours,
+        'total_records': summary['total_records'] or 0,
+        'on_time_count': summary['on_time_count'] or 0,
+        'late_count': summary['late_count'] or 0,
+        'total_hours': summary['total_hours'] or Decimal('0.00'),
     }
     return render(request, 'attendance/my_attendance_list.html', context)
 
 
 @login_required
 def attendance_detail_view(request, pk):
-    """Displays a single AttendanceRecord and its audit trail with ownership enforcement."""
+    """Displays a single AttendanceRecord and its audit trail with strict ownership enforcement."""
     record = get_object_or_404(
         AttendanceRecord.objects.select_related('user', 'shift', 'created_by', 'updated_by', 'verified_by'),
         pk=pk,
     )
     if not _user_can_access_record(request.user, record):
-        messages.error(request, 'Access Denied: You can only view your own attendance records.')
-        return _redirect_by_role(request.user)
+        raise PermissionDenied('Access Denied: You can only view your own attendance records.')
 
     audit_logs = record.audit_logs.select_related('performed_by').all()
     return render(
@@ -178,11 +197,13 @@ def attendance_detail_view(request, pk):
 
 @login_required
 def attendance_edit_view(request, pk):
-    """Allows record owners to update unverified notes/work mode."""
-    record = get_object_or_404(AttendanceRecord, pk=pk)
+    """Allows record owners (on unverified records) or admins to update notes and work mode."""
+    record = get_object_or_404(
+        AttendanceRecord.objects.select_related('user', 'shift'),
+        pk=pk,
+    )
     if not _user_can_access_record(request.user, record):
-        messages.error(request, 'Access Denied: You do not have permission to edit this attendance record.')
-        return _redirect_by_role(request.user)
+        raise PermissionDenied('Access Denied: You do not have permission to edit this attendance record.')
 
     if record.is_verified and not request.user.is_admin_role:
         messages.error(
@@ -194,15 +215,16 @@ def attendance_edit_view(request, pk):
     if request.method == 'POST':
         form = EmployeeAttendanceUpdateForm(request.POST, instance=record, user=request.user)
         if form.is_valid():
-            updated = form.save(commit=False)
-            updated.updated_by = request.user
-            updated.save()
-            AttendanceAuditLog.objects.create(
-                attendance=updated,
-                performed_by=request.user,
-                action=AttendanceAuditLog.ActionType.UPDATED,
-                remarks=f"Updated work mode to {updated.get_work_mode_display()} and shift notes.",
-            )
+            with transaction.atomic():
+                updated = form.save(commit=False)
+                updated.updated_by = request.user
+                updated.save()
+                AttendanceAuditLog.objects.create(
+                    attendance=updated,
+                    performed_by=request.user,
+                    action=AttendanceAuditLog.ActionType.UPDATED,
+                    remarks=f"Updated work mode to {updated.get_work_mode_display()} and shift notes.",
+                )
             messages.success(request, 'Attendance record updated successfully.')
             return redirect('attendance_detail', pk=updated.pk)
         messages.error(request, 'Unable to update attendance record. Please fix the errors below.')
@@ -218,11 +240,13 @@ def attendance_edit_view(request, pk):
 
 @login_required
 def attendance_delete_view(request, pk):
-    """Deletes an unverified attendance record after confirmation."""
-    record = get_object_or_404(AttendanceRecord, pk=pk)
+    """Deletes an unverified attendance record (or any record for admin) via POST after confirmation."""
+    record = get_object_or_404(
+        AttendanceRecord.objects.select_related('user', 'shift'),
+        pk=pk,
+    )
     if not _user_can_access_record(request.user, record):
-        messages.error(request, 'Access Denied: You do not have permission to delete this attendance record.')
-        return _redirect_by_role(request.user)
+        raise PermissionDenied('Access Denied: You do not have permission to delete this attendance record.')
 
     if record.is_verified and not request.user.is_admin_role:
         messages.error(
@@ -232,8 +256,9 @@ def attendance_delete_view(request, pk):
         return redirect('attendance_detail', pk=record.pk)
 
     if request.method == 'POST':
-        record_date = record.date
-        record.delete()
+        with transaction.atomic():
+            record_date = record.date
+            record.delete()
         messages.success(request, f'Attendance record for {record_date} has been deleted.')
         if request.user.is_admin_role:
             return redirect('admin_dashboard')

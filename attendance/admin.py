@@ -13,6 +13,7 @@ class WorkShiftAdmin(admin.ModelAdmin):
 class AttendanceRecordAdmin(admin.ModelAdmin):
     list_display = ('user', 'date', 'shift', 'clock_in', 'clock_out', 'total_hours', 'status', 'work_mode', 'is_verified')
     list_filter = ('status', 'work_mode', 'is_verified', 'date')
+    list_select_related = ('user', 'shift')
     search_fields = ('user__username', 'user__first_name', 'user__last_name', 'user__employee_id')
     date_hierarchy = 'date'
 
@@ -21,4 +22,5 @@ class AttendanceRecordAdmin(admin.ModelAdmin):
 class AttendanceAuditLogAdmin(admin.ModelAdmin):
     list_display = ('attendance', 'action', 'performed_by', 'created_at')
     list_filter = ('action', 'created_at')
+    list_select_related = ('attendance', 'attendance__user', 'performed_by')
     search_fields = ('attendance__user__username', 'remarks')

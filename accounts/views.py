@@ -4,6 +4,8 @@ from django.contrib.auth.decorators import login_required
 from django.contrib import messages
 from django.db.models import Sum
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme
+from django.views.decorators.http import require_POST
 
 from .models import CustomUser
 from .forms import RegistrationForm, LoginForm, UserProfileUpdateForm
@@ -41,7 +43,7 @@ def login_view(request):
     if request.user.is_authenticated:
         return redirect('dashboard_redirect')
 
-    next_url = request.GET.get('next', '')
+    next_url = request.POST.get('next') or request.GET.get('next', '')
 
     if request.method == 'POST':
         form = LoginForm(request.POST)
@@ -50,7 +52,11 @@ def login_view(request):
             auth_login(request, user)
             messages.success(request, f"Welcome back, {user.display_name}!")
 
-            if next_url:
+            if next_url and url_has_allowed_host_and_scheme(
+                url=next_url,
+                allowed_hosts={request.get_host()},
+                require_https=request.is_secure(),
+            ):
                 return redirect(next_url)
             if user.is_admin_role:
                 return redirect('admin_dashboard')
@@ -64,9 +70,10 @@ def login_view(request):
 
 
 @login_required
+@require_POST
 def logout_view(request):
     """
-    Logs out the current authenticated user and clears session data.
+    Logs out the current authenticated user via POST only (CSRF-protected) and clears session data.
     """
     auth_logout(request)
     messages.info(request, "You have been logged out successfully.")
