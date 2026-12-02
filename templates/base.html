@@ -600,25 +600,25 @@
             <div class="collapse navbar-collapse" id="navbarContent">
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3 gap-lg-1">
                     <li class="nav-item">
-                        <a class="nav-link {% if request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'home' %}">
+                        <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'home' %}">
                             <i class="bi bi-house-door me-1"></i>Home
                         </a>
                     </li>
                     {% if user.is_authenticated %}
                         <li class="nav-item">
-                            <a class="nav-link {% if 'dashboard' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'dashboard_redirect' %}">
+                            <a class="nav-link {% if request.resolver_match and 'dashboard' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'dashboard_redirect' %}">
                                 <i class="bi bi-grid-1x2 me-1"></i>Dashboard
                             </a>
                         </li>
                         {% if not user.is_admin_role %}
                         <li class="nav-item">
-                            <a class="nav-link {% if 'attendance' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'my_attendance_list' %}">
+                            <a class="nav-link {% if request.resolver_match and 'attendance' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'my_attendance_list' %}">
                                 <i class="bi bi-clock-history me-1"></i>History
                             </a>
                         </li>
                         {% endif %}
                         <li class="nav-item">
-                            <a class="nav-link {% if 'profile' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'profile' %}">
+                            <a class="nav-link {% if request.resolver_match and 'profile' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'profile' %}">
                                 <i class="bi bi-person me-1"></i>Profile
                             </a>
                         </li>
@@ -710,17 +710,17 @@
     {% if user.is_authenticated %}
     <!-- Mobile Bottom Navigation -->
     <nav class="tt-mobile-nav">
-        <a href="{% url 'dashboard_redirect' %}" class="{% if 'dashboard' in request.resolver_match.url_name %}active{% endif %}">
+        <a href="{% url 'dashboard_redirect' %}" class="{% if request.resolver_match and 'dashboard' in request.resolver_match.url_name %}active{% endif %}">
             <i class="bi bi-house-door-fill"></i>
             <span>Dashboard</span>
         </a>
         {% if not user.is_admin_role %}
-        <a href="{% url 'my_attendance_list' %}" class="{% if 'attendance' in request.resolver_match.url_name %}active{% endif %}">
+        <a href="{% url 'my_attendance_list' %}" class="{% if request.resolver_match and 'attendance' in request.resolver_match.url_name %}active{% endif %}">
             <i class="bi bi-clock"></i>
             <span>History</span>
         </a>
         {% endif %}
-        <a href="{% url 'profile' %}" class="{% if 'profile' in request.resolver_match.url_name %}active{% endif %}">
+        <a href="{% url 'profile' %}" class="{% if request.resolver_match and 'profile' in request.resolver_match.url_name %}active{% endif %}">
             <i class="bi bi-person-fill"></i>
             <span>Profile</span>
         </a>

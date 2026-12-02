@@ -4,6 +4,8 @@ from django.utils import timezone
 
 from .models import AttendanceRecord, WorkShift
 
+MAX_NOTES_LENGTH = 500
+
 
 class ClockInForm(forms.ModelForm):
     """Form used by employees to clock in for the current day."""
@@ -24,6 +26,7 @@ class ClockInForm(forms.ModelForm):
                 attrs={
                     'class': 'form-control',
                     'rows': 2,
+                    'maxlength': MAX_NOTES_LENGTH,
                     'placeholder': 'Optional: add your shift plan, class schedule, or location note...',
                 }
             ),
@@ -33,7 +36,14 @@ class ClockInForm(forms.ModelForm):
         self.user = user
         super().__init__(*args, **kwargs)
         self.fields['shift'].required = True
+        self.fields['shift'].queryset = WorkShift.objects.filter(is_active=True)
         self.fields['work_mode'].required = True
+
+    def clean_notes(self):
+        notes = (self.cleaned_data.get('notes') or '').strip()
+        if len(notes) > MAX_NOTES_LENGTH:
+            raise ValidationError(f'Shift notes cannot exceed {MAX_NOTES_LENGTH} characters.')
+        return notes
 
     def clean(self):
         cleaned_data = super().clean()
@@ -52,11 +62,13 @@ class ClockOutForm(forms.Form):
 
     notes = forms.CharField(
         required=False,
+        max_length=MAX_NOTES_LENGTH,
         label='End-of-Shift Notes (Optional)',
         widget=forms.Textarea(
             attrs={
                 'class': 'form-control',
                 'rows': 2,
+                'maxlength': MAX_NOTES_LENGTH,
                 'placeholder': 'Optional: summarize completed tasks or remarks before clocking out...',
             }
         ),
@@ -65,6 +77,12 @@ class ClockOutForm(forms.Form):
     def __init__(self, *args, record=None, **kwargs):
         self.record = record
         super().__init__(*args, **kwargs)
+
+    def clean_notes(self):
+        notes = (self.cleaned_data.get('notes') or '').strip()
+        if len(notes) > MAX_NOTES_LENGTH:
+            raise ValidationError(f'End-of-shift notes cannot exceed {MAX_NOTES_LENGTH} characters.')
+        return notes
 
     def clean(self):
         cleaned_data = super().clean()
@@ -78,7 +96,7 @@ class ClockOutForm(forms.Form):
 
 
 class EmployeeAttendanceUpdateForm(forms.ModelForm):
-    """Allows an employee to update work mode and notes on their own unverified record."""
+    """Allows an employee (or admin) to update work mode and notes on an attendance record."""
 
     class Meta:
         model = AttendanceRecord
@@ -89,21 +107,53 @@ class EmployeeAttendanceUpdateForm(forms.ModelForm):
                 attrs={
                     'class': 'form-control',
                     'rows': 3,
+                    'maxlength': MAX_NOTES_LENGTH,
                     'placeholder': 'Enter your updated shift notes or explanation...',
                 }
             ),
         }
 
+    def __init__(self, *args, user=None, **kwargs):
+        self.user = user
+        super().__init__(*args, **kwargs)
+        self.fields['work_mode'].required = True
+
     def clean_notes(self):
         notes = (self.cleaned_data.get('notes') or '').strip()
         if len(notes) < 3:
             raise ValidationError('Please provide shift notes (at least 3 characters) when updating a record.')
+        if len(notes) > MAX_NOTES_LENGTH:
+            raise ValidationError(f'Shift notes cannot exceed {MAX_NOTES_LENGTH} characters.')
         return notes
 
     def clean(self):
         cleaned_data = super().clean()
-        if self.instance and self.instance.is_verified:
+        is_admin = bool(self.user and self.user.is_admin_role)
+        if self.instance and self.instance.is_verified and not is_admin:
             raise ValidationError(
                 'This attendance record has been verified by an administrator and can no longer be edited.'
             )
+        return cleaned_data
+
+
+class AttendanceFilterForm(forms.Form):
+    """Server-side validator for query-string filters on the attendance history list."""
+
+    q = forms.CharField(required=False, max_length=100)
+    status = forms.ChoiceField(
+        required=False,
+        choices=[('', 'All Statuses')] + list(AttendanceRecord.AttendanceStatus.choices),
+    )
+    date_from = forms.DateField(required=False, input_formats=['%Y-%m-%d'])
+    date_to = forms.DateField(required=False, input_formats=['%Y-%m-%d'])
+
+    def clean_q(self):
+        return (self.cleaned_data.get('q') or '').strip()
+
+    def clean(self):
+        cleaned_data = super().clean()
+        date_from = cleaned_data.get('date_from')
+        date_to = cleaned_data.get('date_to')
+        if date_from and date_to and date_from > date_to:
+            raise ValidationError('The "From" date cannot be later than the "To" date.')
         return cleaned_data

@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from accounts.decorators import employee_required
 
-from .forms import ClockInForm, ClockOutForm, EmployeeAttendanceUpdateForm
+from .forms import AttendanceFilterForm, ClockInForm, ClockOutForm, EmployeeAttendanceUpdateForm
 from .models import AttendanceAuditLog, AttendanceRecord
 
 
@@ -104,7 +104,7 @@ def clock_out_view(request):
 @login_required
 @employee_required
 def my_attendance_list_view(request):
-    """Displays the logged-in employee's personal attendance history with filters."""
+    """Displays the logged-in employee's personal attendance history with validated filters."""
     records = AttendanceRecord.objects.filter(user=request.user).select_related('shift')
 
     status_filter = request.GET.get('status', '').strip()
@@ -112,14 +112,32 @@ def my_attendance_list_view(request):
     date_to = request.GET.get('date_to', '').strip()
     query = request.GET.get('q', '').strip()
 
-    if status_filter:
-        records = records.filter(status=status_filter)
-    if date_from:
-        records = records.filter(date__gte=date_from)
-    if date_to:
-        records = records.filter(date__lte=date_to)
-    if query:
-        records = records.filter(Q(notes__icontains=query) | Q(shift__name__icontains=query))
+    has_filters = any(param in request.GET for param in ('status', 'date_from', 'date_to', 'q'))
+    if has_filters:
+        filter_form = AttendanceFilterForm(request.GET)
+        if filter_form.is_valid():
+            cleaned = filter_form.cleaned_data
+            if cleaned.get('status'):
+                records = records.filter(status=cleaned['status'])
+            if cleaned.get('date_from'):
+                records = records.filter(date__gte=cleaned['date_from'])
+            if cleaned.get('date_to'):
+                records = records.filter(date__lte=cleaned['date_to'])
+            if cleaned.get('q'):
+                records = records.filter(
+                    Q(notes__icontains=cleaned['q']) | Q(shift__name__icontains=cleaned['q'])
+                )
+        else:
+            for field, errors in filter_form.errors.items():
+                for err in errors:
+                    if field == 'date_from':
+                        messages.error(request, 'Invalid "From" date. Please use YYYY-MM-DD format.')
+                    elif field == 'date_to':
+                        messages.error(request, 'Invalid "To" date. Please use YYYY-MM-DD format.')
+                    elif field == 'status':
+                        messages.error(request, 'Invalid status filter selected.')
+                    else:
+                        messages.error(request, err)
 
     summary_qs = AttendanceRecord.objects.filter(user=request.user)
     total_hours = summary_qs.aggregate(total=Sum('total_hours'))['total'] or Decimal('0.00')
@@ -174,7 +192,7 @@ def attendance_edit_view(request, pk):
         return redirect('attendance_detail', pk=record.pk)
 
     if request.method == 'POST':
-        form = EmployeeAttendanceUpdateForm(request.POST, instance=record)
+        form = EmployeeAttendanceUpdateForm(request.POST, instance=record, user=request.user)
         if form.is_valid():
             updated = form.save(commit=False)
             updated.updated_by = request.user
@@ -189,7 +207,7 @@ def attendance_edit_view(request, pk):
             return redirect('attendance_detail', pk=updated.pk)
         messages.error(request, 'Unable to update attendance record. Please fix the errors below.')
     else:
-        form = EmployeeAttendanceUpdateForm(instance=record)
+        form = EmployeeAttendanceUpdateForm(instance=record, user=request.user)
 
     return render(
         request,
@@ -217,6 +235,8 @@ def attendance_delete_view(request, pk):
         record_date = record.date
         record.delete()
         messages.success(request, f'Attendance record for {record_date} has been deleted.')
+        if request.user.is_admin_role:
+            return redirect('admin_dashboard')
         return redirect('my_attendance_list')
 
     return render(request, 'attendance/record_confirm_delete.html', {'record': record})

@@ -1,7 +1,36 @@
+import os
+import re
+
 from django import forms
-from django.core.exceptions import ValidationError
 from django.contrib.auth import authenticate
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError
+
 from .models import CustomUser
+
+MAX_PHOTO_SIZE_BYTES = 2 * 1024 * 1024  # 2 MB
+ALLOWED_PHOTO_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
+CONTACT_NUMBER_RE = re.compile(r'^[0-9+\-\s()]{7,20}$')
+
+
+def _validate_profile_photo(photo):
+    if not photo:
+        return photo
+    ext = os.path.splitext(photo.name)[1].lower()
+    if ext not in ALLOWED_PHOTO_EXTENSIONS:
+        raise ValidationError('Unsupported image format. Please upload a JPG, PNG, WEBP, or GIF file.')
+    if getattr(photo, 'size', 0) > MAX_PHOTO_SIZE_BYTES:
+        raise ValidationError('Profile photo file size must not exceed 2 MB.')
+    return photo
+
+
+def _validate_contact_number(contact_number):
+    cleaned = (contact_number or '').strip()
+    if not cleaned:
+        return None
+    if not CONTACT_NUMBER_RE.match(cleaned):
+        raise ValidationError('Please enter a valid contact number (7–20 digits; +, -, spaces, and parentheses allowed).')
+    return cleaned
 
 
 class RegistrationForm(forms.ModelForm):
@@ -13,7 +42,7 @@ class RegistrationForm(forms.ModelForm):
             'autocomplete': 'new-password'
         }),
         min_length=8,
-        help_text="Password must contain at least 8 characters."
+        help_text="Password must contain at least 8 characters and not be too common or purely numeric."
     )
     password_confirm = forms.CharField(
         label="Confirm Password",
@@ -51,7 +80,6 @@ class RegistrationForm(forms.ModelForm):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        # Required fields validation
         self.fields['username'].required = True
         self.fields['email'].required = True
         self.fields['first_name'].required = True
@@ -59,23 +87,46 @@ class RegistrationForm(forms.ModelForm):
         self.fields['role'].required = True
 
     def clean_username(self):
-        username = self.cleaned_data.get('username')
+        username = (self.cleaned_data.get('username') or '').strip()
+        if not username:
+            raise ValidationError("Username is required.")
         if CustomUser.objects.filter(username__iexact=username).exists():
             raise ValidationError("A user with this username already exists.")
         return username
 
     def clean_email(self):
-        email = self.cleaned_data.get('email')
+        email = (self.cleaned_data.get('email') or '').strip().lower()
+        if not email:
+            raise ValidationError("Email address is required.")
         if CustomUser.objects.filter(email__iexact=email).exists():
             raise ValidationError("An account with this email address is already registered.")
         return email
 
+    def clean_first_name(self):
+        first_name = (self.cleaned_data.get('first_name') or '').strip()
+        if not first_name:
+            raise ValidationError("First name is required.")
+        return first_name
+
+    def clean_last_name(self):
+        last_name = (self.cleaned_data.get('last_name') or '').strip()
+        if not last_name:
+            raise ValidationError("Last name is required.")
+        return last_name
+
     def clean_employee_id(self):
-        employee_id = self.cleaned_data.get('employee_id')
-        if employee_id:
-            if CustomUser.objects.filter(employee_id__iexact=employee_id).exists():
-                raise ValidationError("This Employee ID is already registered to another user.")
+        employee_id = (self.cleaned_data.get('employee_id') or '').strip()
+        if not employee_id:
+            return None
+        if CustomUser.objects.filter(employee_id__iexact=employee_id).exists():
+            raise ValidationError("This Employee ID is already registered to another user.")
         return employee_id
+
+    def clean_contact_number(self):
+        return _validate_contact_number(self.cleaned_data.get('contact_number'))
+
+    def clean_profile_photo(self):
+        return _validate_profile_photo(self.cleaned_data.get('profile_photo'))
 
     def clean(self):
         cleaned_data = super().clean()
@@ -85,11 +136,21 @@ class RegistrationForm(forms.ModelForm):
         if password and password_confirm:
             if password != password_confirm:
                 self.add_error('password_confirm', "Passwords do not match. Please re-enter.")
+            else:
+                temp_user = CustomUser(
+                    username=cleaned_data.get('username') or '',
+                    email=cleaned_data.get('email') or '',
+                    first_name=cleaned_data.get('first_name') or '',
+                    last_name=cleaned_data.get('last_name') or '',
+                )
+                try:
+                    validate_password(password, user=temp_user)
+                except ValidationError as exc:
+                    self.add_error('password', exc)
         return cleaned_data
 
     def save(self, commit=True):
         user = super().save(commit=False)
-        # Hash the password properly using Django authentication
         user.set_password(self.cleaned_data['password'])
         if commit:
             user.save()
@@ -116,11 +177,10 @@ class LoginForm(forms.Form):
 
     def clean(self):
         cleaned_data = super().clean()
-        login_input = cleaned_data.get('username')
+        login_input = (cleaned_data.get('username') or '').strip()
         password = cleaned_data.get('password')
 
         if login_input and password:
-            # Check if input is email or username
             user_obj = None
             if '@' in login_input:
                 try:
@@ -167,10 +227,30 @@ class UserProfileUpdateForm(forms.ModelForm):
         self.fields['first_name'].required = True
         self.fields['last_name'].required = True
         self.fields['email'].required = True
+        # Server-side enforcement: users cannot alter admin-managed Employee ID via POST tampering
+        self.fields['employee_id'].disabled = True
+
+    def clean_first_name(self):
+        first_name = (self.cleaned_data.get('first_name') or '').strip()
+        if not first_name:
+            raise ValidationError("First name cannot be blank.")
+        return first_name
+
+    def clean_last_name(self):
+        last_name = (self.cleaned_data.get('last_name') or '').strip()
+        if not last_name:
+            raise ValidationError("Last name cannot be blank.")
+        return last_name
 
     def clean_email(self):
-        email = self.cleaned_data.get('email')
+        email = (self.cleaned_data.get('email') or '').strip().lower()
         current_user = self.instance
         if CustomUser.objects.filter(email__iexact=email).exclude(pk=current_user.pk).exists():
             raise ValidationError("This email is already taken by another account.")
         return email
+
+    def clean_contact_number(self):
+        return _validate_contact_number(self.cleaned_data.get('contact_number'))
+
+    def clean_profile_photo(self):
+        return _validate_profile_photo(self.cleaned_data.get('profile_photo'))
