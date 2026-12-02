@@ -202,3 +202,69 @@ class AccountFeatureTests(TestCase):
         self.assertEqual(self.employee_user.first_name, 'Juan Carlos')
         self.assertEqual(self.employee_user.email, 'juancarlos@school.edu')
         self.assertEqual(self.employee_user.contact_number, '+63 999 888 7777')
+
+    # --- 5. PD3 Security & Validation Hardening Tests ---
+    def test_logout_rejects_get_and_keeps_session_active(self):
+        """GET to logout is rejected with 405 so users cannot be logged out via CSRF GET links."""
+        self.client.login(username='employee_juan', password='Password123!')
+        response = self.client.get(reverse('logout'))
+        self.assertEqual(response.status_code, 405)
+        # Session remains authenticated
+        self.assertEqual(self.client.get(reverse('profile')).status_code, 200)
+
+    def test_login_blocks_external_open_redirect(self):
+        """External ?next= URLs are rejected after login to prevent open-redirect phishing."""
+        response = self.client.post(reverse('login') + '?next=https://evil.example.com/phish', {
+            'username': 'employee_juan',
+            'password': 'Password123!',
+            'next': 'https://evil.example.com/phish',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertRedirects(response, reverse('employee_dashboard'))
+
+    def test_profile_edit_cannot_tamper_with_employee_id(self):
+        """POST tampering on the admin-managed employee_id field is ignored server-side."""
+        self.client.login(username='employee_juan', password='Password123!')
+        response = self.client.post(reverse('edit_profile'), {
+            'first_name': 'Juan',
+            'last_name': 'Dela Cruz',
+            'email': 'juan@school.edu',
+            'contact_number': '+63 912 345 6789',
+            'department': 'Faculty',
+            'employee_id': 'TAMPERED-999',
+        })
+        self.assertRedirects(response, reverse('profile'))
+        self.employee_user.refresh_from_db()
+        self.assertEqual(self.employee_user.employee_id, 'EMP-001')
+
+    def test_registration_allows_multiple_users_with_blank_employee_id(self):
+        """Optional blank employee_id normalizes to None so multiple registrations do not collide."""
+        for idx in (1, 2):
+            resp = self.client.post(reverse('register'), {
+                'username': f'blank_id_user_{idx}',
+                'email': f'blank{idx}@school.edu',
+                'first_name': 'Staff',
+                'last_name': f'Member{idx}',
+                'password': 'StrongPassword123!',
+                'password_confirm': 'StrongPassword123!',
+                'role': User.Role.EMPLOYEE,
+                'employee_id': '',
+            })
+            self.assertRedirects(resp, reverse('login'))
+        self.assertIsNone(User.objects.get(username='blank_id_user_1').employee_id)
+        self.assertIsNone(User.objects.get(username='blank_id_user_2').employee_id)
+
+    def test_registration_rejects_weak_numeric_password(self):
+        """Server-side AUTH_PASSWORD_VALIDATORS reject purely numeric passwords."""
+        response = self.client.post(reverse('register'), {
+            'username': 'weak_pass_user',
+            'email': 'weak@school.edu',
+            'first_name': 'Weak',
+            'last_name': 'Pass',
+            'password': '12345678',
+            'password_confirm': '12345678',
+            'role': User.Role.EMPLOYEE,
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(User.objects.filter(username='weak_pass_user').exists())
+        self.assertIn('password', response.context['form'].errors)

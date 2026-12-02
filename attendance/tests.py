@@ -366,3 +366,380 @@ class AttendanceFeatureTests(TestCase):
         response = self.client.get(reverse('my_attendance_list') + '?status=LATE')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Late')
+
+
+class AttendanceHardeningTests(TestCase):
+    """PD3 Hardening tests covering validation, security, error pages, and data integrity."""
+
+    def setUp(self):
+        self.client = Client()
+        self.shift, _ = WorkShift.objects.get_or_create(
+            name='Regular Office Shift',
+            defaults={
+                'start_time': time(8, 0),
+                'end_time': time(17, 0),
+                'grace_period_minutes': 15,
+                'is_active': True,
+            },
+        )
+        self.inactive_shift = WorkShift.objects.create(
+            name='Archived Night Shift',
+            start_time=time(22, 0),
+            end_time=time(6, 0),
+            grace_period_minutes=10,
+            is_active=False,
+        )
+        self.employee = User.objects.create_user(
+            username='hardening_emp1',
+            email='hemp1@test.edu',
+            password='StrongPassword123!',
+            first_name='Juan',
+            last_name='Dela Cruz',
+            role=User.Role.EMPLOYEE,
+            employee_id='H-EMP-001',
+            department='Faculty',
+        )
+        self.other_employee = User.objects.create_user(
+            username='hardening_emp2',
+            email='hemp2@test.edu',
+            password='StrongPassword123!',
+            first_name='Maria',
+            last_name='Santos',
+            role=User.Role.EMPLOYEE,
+            employee_id='H-EMP-002',
+            department='Faculty',
+        )
+        self.admin = User.objects.create_user(
+            username='hardening_admin',
+            email='hadmin@test.edu',
+            password='StrongPassword123!',
+            first_name='Saira',
+            last_name='Arias',
+            role=User.Role.ADMIN,
+            employee_id='H-ADM-001',
+        )
+
+    def _create_record(self, user, hours_ago=3, clock_out=False, verified=False):
+        now = timezone.now()
+        record = AttendanceRecord.objects.create(
+            user=user,
+            shift=self.shift,
+            date=timezone.localdate(),
+            clock_in=now - timedelta(hours=hours_ago),
+            work_mode=AttendanceRecord.WorkMode.ON_SITE,
+            status=AttendanceRecord.AttendanceStatus.ON_TIME,
+            notes='Initial shift notes',
+            is_verified=verified,
+            created_by=user,
+            updated_by=user,
+        )
+        if clock_out:
+            record.clock_out = now
+            record.save()
+        return record
+
+    # ── 1. Validation & Error Handling ───────────────────────────────────────
+
+    def test_clock_in_rejects_inactive_shift(self):
+        """Submitting an inactive shift ID via POST tampering is rejected server-side."""
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+        response = self.client.post(reverse('clock_in'), {
+            'shift': self.inactive_shift.pk,
+            'work_mode': AttendanceRecord.WorkMode.ON_SITE,
+            'notes': 'Trying inactive shift',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(AttendanceRecord.objects.filter(user=self.employee).count(), 0)
+
+    def test_clock_in_rejects_invalid_work_mode(self):
+        """Submitting an invalid work_mode choice is rejected server-side."""
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+        response = self.client.post(reverse('clock_in'), {
+            'shift': self.shift.pk,
+            'work_mode': 'TELEPORTATION',
+            'notes': 'Invalid mode',
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(AttendanceRecord.objects.filter(user=self.employee).count(), 0)
+
+    def test_clock_in_rejects_notes_exceeding_max_length(self):
+        """Shift notes longer than 500 characters are rejected by server-side validation."""
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+        response = self.client.post(reverse('clock_in'), {
+            'shift': self.shift.pk,
+            'work_mode': AttendanceRecord.WorkMode.ON_SITE,
+            'notes': 'A' * 501,
+        })
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(AttendanceRecord.objects.filter(user=self.employee).count(), 0)
+
+    def test_clock_out_rejects_double_clock_out(self):
+        """Attempting to clock out a second time fails gracefully without altering clock_out."""
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+        record = self._create_record(self.employee, clock_out=True)
+        original_out = record.clock_out
+        response = self.client.post(reverse('clock_out'), {'notes': 'Duplicate punch'}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'already clocked out')
+        record.refresh_from_db()
+        self.assertEqual(record.clock_out, original_out)
+
+    def test_edit_rejects_short_or_whitespace_notes(self):
+        """Updating a record with blank or < 3 character notes fails validation."""
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+        record = self._create_record(self.employee)
+        response = self.client.post(reverse('attendance_edit', args=[record.pk]), {
+            'work_mode': AttendanceRecord.WorkMode.REMOTE,
+            'notes': '  ',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'at least 3 characters')
+        record.refresh_from_db()
+        self.assertEqual(record.work_mode, AttendanceRecord.WorkMode.ON_SITE)
+
+    def test_attendance_list_invalid_date_filter_does_not_crash(self):
+        """Malformed date query params show an error message instead of crashing with HTTP 500."""
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+        response = self.client.get(reverse('my_attendance_list') + '?date_from=not-a-date&date_to=99-99-9999')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Invalid')
+
+    def test_attendance_list_reversed_date_range_shows_error(self):
+        """Setting date_from after date_to returns a clear validation error message."""
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+        response = self.client.get(reverse('my_attendance_list') + '?date_from=2026-12-10&date_to=2026-12-01')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'cannot be later')
+
+    def test_model_clean_enforces_temporal_business_rules(self):
+        """AttendanceRecord.clean() blocks future dates, clock_out <= clock_in, and >24h shifts."""
+        from django.core.exceptions import ValidationError
+
+        now = timezone.now()
+        future_record = AttendanceRecord(
+            user=self.employee,
+            shift=self.shift,
+            date=timezone.localdate() + timedelta(days=2),
+            clock_in=now,
+        )
+        with self.assertRaises(ValidationError):
+            future_record.clean()
+
+        inverted_record = AttendanceRecord(
+            user=self.employee,
+            shift=self.shift,
+            date=timezone.localdate(),
+            clock_in=now - timedelta(hours=1),
+            clock_out=now - timedelta(hours=2),
+        )
+        with self.assertRaises(ValidationError):
+            inverted_record.clean()
+
+        too_long_record = AttendanceRecord(
+            user=self.employee,
+            shift=self.shift,
+            date=timezone.localdate(),
+            clock_in=now - timedelta(hours=26),
+            clock_out=now,
+        )
+        with self.assertRaises(ValidationError):
+            too_long_record.clean()
+
+    def test_workshift_clean_rejects_invalid_values(self):
+        """WorkShift.clean() rejects identical start/end times and grace period > 120 minutes."""
+        from django.core.exceptions import ValidationError
+
+        bad_shift_times = WorkShift(name='Bad Shift', start_time=time(9, 0), end_time=time(9, 0), grace_period_minutes=15)
+        with self.assertRaises(ValidationError):
+            bad_shift_times.clean()
+
+        bad_grace = WorkShift(name='Bad Grace', start_time=time(9, 0), end_time=time(17, 0), grace_period_minutes=150)
+        with self.assertRaises(ValidationError):
+            bad_grace.clean()
+
+    # ── 2. Security, Access Control, POST-only & CSRF ────────────────────────
+
+    def test_all_core_attendance_views_require_login(self):
+        """Every core attendance endpoint redirects unauthenticated users to login."""
+        record = self._create_record(self.employee)
+        protected_requests = [
+            ('post', reverse('clock_in')),
+            ('post', reverse('clock_out')),
+            ('get', reverse('my_attendance_list')),
+            ('get', reverse('attendance_detail', args=[record.pk])),
+            ('get', reverse('attendance_edit', args=[record.pk])),
+            ('get', reverse('attendance_delete', args=[record.pk])),
+        ]
+        for method, url in protected_requests:
+            response = getattr(self.client, method)(url)
+            self.assertEqual(response.status_code, 302, f'{method.upper()} {url} did not redirect anonymous user')
+            self.assertIn(reverse('login'), response.url)
+
+    def test_admin_blocked_from_employee_only_attendance_views(self):
+        """Admins are blocked at the view level from employee-only clock-in, clock-out, and my-logs."""
+        self.client.login(username='hardening_admin', password='StrongPassword123!')
+        for method, url in [
+            ('post', reverse('clock_in')),
+            ('post', reverse('clock_out')),
+            ('get', reverse('my_attendance_list')),
+        ]:
+            response = getattr(self.client, method)(url)
+            self.assertEqual(response.status_code, 302)
+            self.assertRedirects(response, reverse('admin_dashboard'))
+
+    def test_employee_cannot_edit_other_employees_record_get_or_post(self):
+        """Changing the URL ID to edit another employee's record returns HTTP 403 and leaves data intact."""
+        other_record = self._create_record(self.other_employee)
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+
+        resp_get = self.client.get(reverse('attendance_edit', args=[other_record.pk]))
+        self.assertEqual(resp_get.status_code, 403)
+
+        resp_post = self.client.post(reverse('attendance_edit', args=[other_record.pk]), {
+            'work_mode': AttendanceRecord.WorkMode.REMOTE,
+            'notes': 'Unauthorized edit attempt',
+        })
+        self.assertEqual(resp_post.status_code, 403)
+        other_record.refresh_from_db()
+        self.assertEqual(other_record.work_mode, AttendanceRecord.WorkMode.ON_SITE)
+        self.assertEqual(other_record.notes, 'Initial shift notes')
+
+    def test_employee_cannot_delete_other_employees_record_post(self):
+        """Submitting a POST delete for another employee's record returns HTTP 403 and preserves the record."""
+        other_record = self._create_record(self.other_employee)
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+
+        resp_post = self.client.post(reverse('attendance_delete', args=[other_record.pk]))
+        self.assertEqual(resp_post.status_code, 403)
+        self.assertTrue(AttendanceRecord.objects.filter(pk=other_record.pk).exists())
+
+    def test_admin_can_edit_verified_record_and_delete_redirects_to_admin_dashboard(self):
+        """Admins can inspect/update verified records and deleting redirects cleanly to admin_dashboard."""
+        record = self._create_record(self.employee, verified=True)
+        self.client.login(username='hardening_admin', password='StrongPassword123!')
+
+        resp_edit = self.client.post(reverse('attendance_edit', args=[record.pk]), {
+            'work_mode': AttendanceRecord.WorkMode.FIELD,
+            'notes': 'Verified admin correction note',
+        })
+        self.assertRedirects(resp_edit, reverse('attendance_detail', args=[record.pk]))
+        record.refresh_from_db()
+        self.assertEqual(record.work_mode, AttendanceRecord.WorkMode.FIELD)
+
+        resp_del = self.client.post(reverse('attendance_delete', args=[record.pk]))
+        self.assertRedirects(resp_del, reverse('admin_dashboard'))
+        self.assertFalse(AttendanceRecord.objects.filter(pk=record.pk).exists())
+
+    def test_clock_in_and_clock_out_reject_get_requests(self):
+        """State-changing clock-in and clock-out endpoints reject GET with HTTP 405."""
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+        self.assertEqual(self.client.get(reverse('clock_in')).status_code, 405)
+        self.assertEqual(self.client.get(reverse('clock_out')).status_code, 405)
+        self.assertEqual(AttendanceRecord.objects.filter(user=self.employee).count(), 0)
+
+    def test_delete_get_shows_confirmation_without_deleting(self):
+        """GET to attendance_delete displays confirmation and never deletes the record."""
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+        record = self._create_record(self.employee)
+        response = self.client.get(reverse('attendance_delete', args=[record.pk]))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Delete Attendance Record?')
+        self.assertTrue(AttendanceRecord.objects.filter(pk=record.pk).exists())
+
+    def test_csrf_enforced_on_attendance_post(self):
+        """POST requests without a valid CSRF token are rejected with HTTP 403."""
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.login(username='hardening_emp1', password='StrongPassword123!')
+        response = csrf_client.post(reverse('clock_in'), {
+            'shift': self.shift.pk,
+            'work_mode': AttendanceRecord.WorkMode.ON_SITE,
+            'notes': 'No CSRF token',
+        })
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(AttendanceRecord.objects.filter(user=self.employee).count(), 0)
+
+    # ── 3. Custom Error Pages & get_object_or_404 ────────────────────────────
+
+    def test_nonexistent_attendance_id_returns_custom_404(self):
+        """Invalid attendance PK returns custom 404 page without traceback."""
+        from django.test import override_settings
+
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+        with override_settings(DEBUG=False):
+            response = self.client.get(reverse('attendance_detail', args=[99999]))
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, 'Page Not Found', status_code=404)
+        self.assertNotContains(response, 'Traceback', status_code=404)
+
+    def test_invalid_url_returns_custom_404_page(self):
+        """Unknown URLs render the custom branded 404 error page."""
+        from django.test import override_settings
+
+        with override_settings(DEBUG=False):
+            response = self.client.get('/nonexistent-endpoint-xyz/')
+        self.assertEqual(response.status_code, 404)
+        self.assertContains(response, 'Page Not Found', status_code=404)
+
+    def test_custom_500_handler_renders_standalone_error_page(self):
+        """Custom 500 error view renders HTTP 500 without exposing tracebacks."""
+        from django.test import RequestFactory
+        from timetracker_project.views import custom_500_view
+
+        request = RequestFactory().get('/trigger-500/')
+        response = custom_500_view(request)
+        self.assertEqual(response.status_code, 500)
+        self.assertIn(b'Something Went Wrong', response.content)
+        self.assertNotIn(b'Traceback', response.content)
+
+    # ── 4. Data Integrity, Transactions & Constraints ────────────────────────
+
+    def test_clock_in_atomic_rollback_on_audit_log_failure(self):
+        """If audit log creation fails during clock-in, transaction.atomic() rolls back the record."""
+        from unittest.mock import patch
+
+        self.client.login(username='hardening_emp1', password='StrongPassword123!')
+        with patch('attendance.views.AttendanceAuditLog.objects.create', side_effect=RuntimeError('Simulated DB error')):
+            with self.assertRaises(RuntimeError):
+                self.client.post(reverse('clock_in'), {
+                    'shift': self.shift.pk,
+                    'work_mode': AttendanceRecord.WorkMode.ON_SITE,
+                    'notes': 'Should roll back',
+                })
+        self.assertEqual(AttendanceRecord.objects.filter(user=self.employee).count(), 0)
+
+    def test_protect_prevents_deleting_shift_in_use(self):
+        """WorkShift referenced by an AttendanceRecord cannot be deleted (on_delete=PROTECT)."""
+        from django.db.models import ProtectedError
+
+        self._create_record(self.employee)
+        with self.assertRaises(ProtectedError):
+            self.shift.delete()
+
+    def test_cascade_deletes_audit_logs_when_record_deleted(self):
+        """Deleting an AttendanceRecord cascades to remove its AttendanceAuditLog rows."""
+        record = self._create_record(self.employee)
+        AttendanceAuditLog.objects.create(
+            attendance=record,
+            performed_by=self.employee,
+            action=AttendanceAuditLog.ActionType.CLOCK_IN,
+            remarks='Test log',
+        )
+        self.assertEqual(AttendanceAuditLog.objects.filter(attendance=record).count(), 1)
+        record.delete()
+        self.assertEqual(AttendanceAuditLog.objects.count(), 0)
+
+    def test_db_check_constraint_rejects_clock_out_before_clock_in(self):
+        """Database-level CheckConstraint blocks saving clock_out <= clock_in."""
+        from django.db import IntegrityError
+
+        now = timezone.now()
+        with self.assertRaises(IntegrityError):
+            AttendanceRecord.objects.create(
+                user=self.employee,
+                shift=self.shift,
+                date=timezone.localdate(),
+                clock_in=now,
+                clock_out=now - timedelta(minutes=30),
+                created_by=self.employee,
+                updated_by=self.employee,
+            )
