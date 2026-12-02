@@ -116,21 +116,60 @@ Visit `http://127.0.0.1:8000/` in your browser.
 
 ---
 
+## Hardening & Reliability (Project Development 3)
+
+The existing **Attendance Clock-In / Clock-Out** core feature and **Standard Features** have been hardened for production reliability, security, and data integrity:
+
+- **Validation & Error Handling:** Server-side validation across all core and account forms (`ClockInForm`, `ClockOutForm`, `EmployeeAttendanceUpdateForm`, `AttendanceFilterForm`, `RegistrationForm`, `UserProfileUpdateForm`); graceful handling of malformed query parameters and non-existent IDs (`get_object_or_404`); custom branded `403.html`, `404.html`, and standalone `500.html` error pages with `DEBUG` controlled via `.env` (safe-by-default `False`).
+- **Security & Access Control:** `@login_required` and view-level role checks (`@employee_required`, `@admin_required`); strict ownership enforcement returning **HTTP 403 Forbidden** on cross-user record URL tampering (IDOR protection); CSRF-protected `@require_POST` on all state-changing actions (`clock_in`, `clock_out`, `logout`, `edit`, `delete`); open-redirect validation on login `next` parameter; Django ORM only with zero raw SQL or `|safe` on user input.
+- **Data Integrity & Database:** Field validators and database-level `UniqueConstraint` and `CheckConstraint` rules (`0003_hardening_constraints`); deliberate ForeignKey `on_delete` policies (`CASCADE`, `PROTECT`, `SET_NULL`); `transaction.atomic()` + `select_for_update()` on multi-step attendance + audit log writes; PRG redirects after POST; `select_related` and single-query aggregates on list pages; confirmation screen before deletion.
+
+---
+
 ## Branching Strategy
 | Branch | Purpose |
 |---|---|
-| `main` | Stable, production-ready code only |
-| `develop` | Integration branch — merges from feature branches |
-| `feature/attendance-clock-in-out` | Core attendance feature vertical slice |
-| `feature/docs-and-tests` | PD2 completion report and additional tests |
+| `main` | Stable, production-ready code only (no direct commits) |
+| `develop` | Integration branch — merges from work branches via Pull Requests |
+| `feature/attendance-clock-in-out` | PD2 core attendance feature vertical slice |
+| `feature/docs-and-tests` | PD2 completion report and initial test suite |
+| `feature/render-deployment` | Render deployment configuration (Gunicorn, WhiteNoise, `build.sh`) |
+| `fix/pd3-validation-and-error-pages` | PD3 custom 403/404/500 error pages, form validation, and filter crash fixes |
+| `hardening/security-and-data-integrity` | PD3 HTTP 403 IDOR, POST-only mutations, `transaction.atomic()`, `PROTECT` FK, and DB check constraints |
+| `test/pd3-hardening-tests` | PD3 automated hardening test suite and README test documentation |
+| `hardening/pd3-report-and-docs` | PD3 Hardening Report PDF (`docs/TimeTracker-Arias-SairaMariz-G7-PD3.pdf`) |
 
 ---
 
 ## Running Tests
+
+Activate your virtual environment and run the full Django test suite:
+
 ```bash
 python manage.py test
 ```
-Runs 39 automated tests across the `accounts` and `attendance` apps covering registration, login, role access control, user profile, clock-in/out CRUD, audit logging, ownership enforcement, and input validation.
+
+For detailed per-test output:
+
+```bash
+python manage.py test -v 2
+```
+
+To run tests for a specific app:
+
+```bash
+python manage.py test attendance
+python manage.py test accounts
+```
+
+The test suite runs **68 automated tests** across `accounts` (17 tests) and `attendance` (51 tests) covering:
+- Valid and invalid input handling on every core and account form
+- Business rules (one record per day, active shift checks, temporal bounds, verified record locks, date range filters)
+- Authentication (`@login_required`) and role-based access control (`@admin_required`, `@employee_required`)
+- Cross-user record access blocking (IDOR protection returning HTTP 403 on detail, edit, and delete)
+- POST-only enforcement (`405 Method Not Allowed` on GET), CSRF verification, and open-redirect protection
+- Custom 404 and 500 error pages (`DEBUG=False`) and `get_object_or_404`
+- Atomic transaction rollbacks (`transaction.atomic()`), `PROTECT` / `CASCADE` ForeignKey behavior, and database `CheckConstraint` / `UniqueConstraint` enforcement
 
 ---
 
@@ -139,13 +178,18 @@ Runs 39 automated tests across the `accounts` and `attendance` apps covering reg
 TimeTracker-Arias-SairaMariz-G7/
 ├── accounts/           # CustomUser model, auth views, role dashboards, profile
 ├── attendance/         # WorkShift, AttendanceRecord, AttendanceAuditLog, clock-in/out views
+├── timetracker_project/# Settings, URLs, WSGI/ASGI, custom 403/404/500 handlers
 ├── templates/
 │   ├── base.html
 │   ├── home.html
+│   ├── 403.html        # Custom Access Denied error page
+│   ├── 404.html        # Custom Page Not Found error page
+│   ├── 500.html        # Standalone Internal Server Error page
 │   ├── accounts/       # login, register, dashboards, profile templates
 │   └── attendance/     # attendance list, detail, edit, delete templates
 ├── static/css/
-├── docs/               # PD2 Completion Report PDF
+├── docs/               # PD2 Completion Report PDF & PD3 Hardening Report PDF
+├── build.sh            # Render deployment build script
 ├── manage.py
 ├── requirements.txt
 └── .env.example

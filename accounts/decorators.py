@@ -6,8 +6,7 @@ from django.contrib import messages
 def role_required(allowed_roles):
     """
     Decorator that checks whether the logged-in user has one of the allowed roles.
-    If the user has an unauthorized role, they are redirected to their appropriate
-    role dashboard and presented with a warning message.
+    Enforces role boundaries at the view level (never relying solely on hidden UI buttons).
     """
     def decorator(view_func):
         @wraps(view_func)
@@ -16,18 +15,15 @@ def role_required(allowed_roles):
                 messages.warning(request, "Please log in to access this page.")
                 return redirect('login')
 
-            user_role = getattr(request.user, 'role', None)
+            is_admin = request.user.is_admin_role
+            effective_role = 'ADMIN' if is_admin else getattr(request.user, 'role', None)
 
-            # Superusers always have admin access
-            if request.user.is_superuser and 'ADMIN' in allowed_roles:
-                return view_func(request, *args, **kwargs)
-
-            if user_role not in allowed_roles:
+            if effective_role not in allowed_roles:
                 messages.error(
                     request,
-                    f"Access Denied: You do not have permission to access the {', '.join(allowed_roles).title()} dashboard."
+                    "Access Denied: You do not have permission to access this restricted page."
                 )
-                if user_role == 'ADMIN':
+                if is_admin:
                     return redirect('admin_dashboard')
                 return redirect('employee_dashboard')
 

@@ -13,3 +13,7 @@ urlpatterns = [
 
 if settings.DEBUG:
     urlpatterns += static(settings.MEDIA_URL, document_root=settings.MEDIA_ROOT)
+
+handler403 = 'timetracker_project.views.custom_403_view'
+handler404 = 'timetracker_project.views.custom_404_view'
+handler500 = 'timetracker_project.views.custom_500_view'

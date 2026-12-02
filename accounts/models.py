@@ -54,5 +54,10 @@ class CustomUser(AbstractUser):
         full = f"{self.first_name} {self.last_name}".strip()
         return full if full else self.username
 
+    def save(self, *args, **kwargs):
+        if self.employee_id is not None:
+            self.employee_id = self.employee_id.strip() or None
+        super().save(*args, **kwargs)
+
     def __str__(self):
         return f"{self.username} ({self.get_role_display()})"
