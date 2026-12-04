@@ -87,26 +87,60 @@ def dashboard_redirect_view(request):
 @admin_required
 def admin_dashboard_view(request):
     """
-    Role-Based Dashboard for Administrators.
+    Role-Based Dashboard for Administrators, filtered by the admin's department.
     Protected so employees cannot access it.
     """
-    from attendance.models import AttendanceRecord
+    from attendance.models import AttendanceRecord, LeaveRequest
 
     today = timezone.localdate()
-    total_staff = CustomUser.objects.filter(role=CustomUser.Role.EMPLOYEE).count()
-    admins_count = CustomUser.objects.filter(role=CustomUser.Role.ADMIN).count()
-    today_records = AttendanceRecord.objects.filter(date=today).select_related('user')
+    admin_department = (request.user.department or '').strip()
+    selected_department = admin_department or request.GET.get('department', '').strip()
+
+    staff_qs = CustomUser.objects.filter(role=CustomUser.Role.EMPLOYEE)
+    admins_qs = CustomUser.objects.filter(role=CustomUser.Role.ADMIN)
+    users_qs = CustomUser.objects.all()
+    records_qs = AttendanceRecord.objects.select_related('user', 'shift')
+    leave_qs = LeaveRequest.objects.select_related('user')
+
+    if selected_department:
+        staff_qs = staff_qs.filter(department__iexact=selected_department)
+        admins_qs = admins_qs.filter(department__iexact=selected_department)
+        users_qs = users_qs.filter(department__iexact=selected_department)
+        records_qs = records_qs.filter(user__department__iexact=selected_department)
+        leave_qs = leave_qs.filter(user__department__iexact=selected_department)
+
+    today_records = records_qs.filter(date=today)
+    total_staff = staff_qs.count()
+    admins_count = admins_qs.count()
     present_today = today_records.count()
     pending_clockout = today_records.filter(clock_out__isnull=True).count()
-    recent_attendance = AttendanceRecord.objects.select_related('user', 'shift').order_by('-date', '-clock_in')[:10]
+    recent_attendance = records_qs.order_by('-date', '-clock_in')[:10]
+    department_employees = staff_qs.order_by('first_name', 'last_name', 'username')
+    recent_users = users_qs.order_by('-date_joined')[:5]
+    leave_requests = leave_qs.order_by('-created_at')[:10]
+
+    all_departments = []
+    if not admin_department:
+        all_departments = (
+            CustomUser.objects.exclude(department__isnull=True)
+            .exclude(department__exact='')
+            .values_list('department', flat=True)
+            .distinct()
+            .order_by('department')
+        )
 
     context = {
+        'admin_department': admin_department,
+        'selected_department': selected_department,
+        'all_departments': all_departments,
         'total_staff': total_staff,
         'admins_count': admins_count,
-        'recent_users': CustomUser.objects.order_by('-date_joined')[:5],
+        'department_employees': department_employees,
+        'recent_users': recent_users,
         'present_today': present_today,
         'pending_clockout': pending_clockout,
         'recent_attendance': recent_attendance,
+        'leave_requests': leave_requests,
         'today': today,
     }
     return render(request, 'accounts/admin_dashboard.html', context)
@@ -119,13 +153,22 @@ def employee_dashboard_view(request):
     Role-Based Dashboard for Employees / Staff.
     Shows live clock, today's attendance status, and recent attendance history.
     """
-    from attendance.models import AttendanceRecord, WorkShift
+    from datetime import timedelta
+    from attendance.models import AttendanceRecord
     from attendance.forms import ClockInForm, ClockOutForm
 
     today = timezone.localdate()
+    week_start = today - timedelta(days=today.weekday())
     today_record = AttendanceRecord.objects.filter(user=request.user, date=today).select_related('shift').first()
-    recent_records = AttendanceRecord.objects.filter(user=request.user).select_related('shift').order_by('-date', '-clock_in')[:7]
+    recent_records = AttendanceRecord.objects.filter(user=request.user).select_related('shift').order_by('-date', '-clock_in')[:5]
     total_hours = AttendanceRecord.objects.filter(user=request.user).aggregate(total=Sum('total_hours'))['total'] or 0
+    hours_this_week = (
+        AttendanceRecord.objects.filter(user=request.user, date__gte=week_start, date__lte=today)
+        .aggregate(total=Sum('total_hours'))['total']
+        or 0
+    )
+    last_6_records = AttendanceRecord.objects.filter(user=request.user).order_by('-date', '-clock_in')[:6]
+    late_days_last_6 = sum(1 for r in last_6_records if r.status == AttendanceRecord.AttendanceStatus.LATE)
     days_present = AttendanceRecord.objects.filter(user=request.user).count()
 
     clock_in_form = None
@@ -142,6 +185,8 @@ def employee_dashboard_view(request):
         'clock_out_form': clock_out_form,
         'recent_records': recent_records,
         'total_hours': total_hours,
+        'hours_this_week': hours_this_week,
+        'late_days_last_6': late_days_last_6,
         'days_present': days_present,
     }
     return render(request, 'accounts/employee_dashboard.html', context)
@@ -150,9 +195,28 @@ def employee_dashboard_view(request):
 @login_required
 def profile_view(request):
     """
-    Displays the logged-in user's profile.
-    Ensures users can only view their own profile.
+    Displays and updates the logged-in user's profile.
+    Ensures users can only view/edit their own profile.
     """
+    if request.method == 'POST':
+        full_name = (request.POST.get('full_name') or '').strip()
+        department = (request.POST.get('department') or '').strip()
+        email = (request.POST.get('email') or '').strip()
+
+        if not full_name or not email:
+            messages.error(request, 'Full name and email are required.')
+        elif CustomUser.objects.filter(email__iexact=email).exclude(pk=request.user.pk).exists():
+            messages.error(request, 'An account with this email address is already registered.')
+        else:
+            parts = full_name.split(None, 1)
+            request.user.first_name = parts[0]
+            request.user.last_name = parts[1] if len(parts) > 1 else ''
+            request.user.department = department
+            request.user.email = email
+            request.user.save()
+            messages.success(request, 'Your profile details have been saved.')
+            return redirect('profile')
+
     return render(request, 'accounts/profile.html', {'user_obj': request.user})
 
 

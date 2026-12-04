@@ -223,3 +223,70 @@ class AttendanceAuditLog(models.Model):
 
     def __str__(self):
         return f"{self.attendance} - {self.get_action_display()}"
+
+
+class LeaveRequest(models.Model):
+    """Stores employee leave or excuse requests submitted for admin approval."""
+
+    class LeaveType(models.TextChoices):
+        SICK = 'SICK', 'Sick Leave'
+        VACATION = 'VACATION', 'Vacation Leave'
+        EMERGENCY = 'EMERGENCY', 'Emergency Leave'
+        OFFICIAL_BUSINESS = 'OFFICIAL_BUSINESS', 'Official Business'
+        EXCUSE = 'EXCUSE', 'Excuse / Undertime'
+
+    class RequestStatus(models.TextChoices):
+        PENDING = 'PENDING', 'Pending'
+        APPROVED = 'APPROVED', 'Approved'
+        REJECTED = 'REJECTED', 'Rejected'
+
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name='leave_requests',
+        verbose_name='Employee',
+    )
+    leave_type = models.CharField(
+        max_length=30,
+        choices=LeaveType.choices,
+        default=LeaveType.SICK,
+        verbose_name='Type',
+    )
+    start_date = models.DateField(verbose_name='From')
+    end_date = models.DateField(verbose_name='To')
+    reason = models.TextField(verbose_name='Reason')
+    status = models.CharField(
+        max_length=20,
+        choices=RequestStatus.choices,
+        default=RequestStatus.PENDING,
+        verbose_name='Status',
+    )
+    reviewed_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name='reviewed_leave_requests',
+    )
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at']
+
+    @property
+    def status_badge_class(self):
+        mapping = {
+            self.RequestStatus.PENDING: 'bg-warning-subtle text-warning-emphasis border border-warning-subtle',
+            self.RequestStatus.APPROVED: 'bg-success-subtle text-success border border-success-subtle',
+            self.RequestStatus.REJECTED: 'bg-danger-subtle text-danger border border-danger-subtle',
+        }
+        return mapping.get(self.status, 'bg-secondary-subtle text-secondary')
+
+    def clean(self):
+        super().clean()
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValidationError({'end_date': 'End date cannot be earlier than start date.'})
+
+    def __str__(self):
+        return f"{self.user.username} - {self.get_leave_type_display()} ({self.start_date} to {self.end_date})"

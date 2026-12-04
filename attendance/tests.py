@@ -6,7 +6,7 @@ from django.test import Client, TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from .models import AttendanceAuditLog, AttendanceRecord, WorkShift
+from .models import AttendanceAuditLog, AttendanceRecord, LeaveRequest, WorkShift
 
 User = get_user_model()
 
@@ -366,3 +366,118 @@ class AttendanceFeatureTests(TestCase):
         response = self.client.get(reverse('my_attendance_list') + '?status=LATE')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Late')
+
+    # ── 11. Department-filtered Admin Dashboard & Leave Requests ──────────────
+
+    def test_hr_admin_only_sees_hr_department(self):
+        """An HR admin only sees HR employees, records, and leave requests."""
+        hr_admin = User.objects.create_user(
+            username='hr_admin',
+            email='hr_admin@test.edu',
+            password='Password123!',
+            first_name='Hannah',
+            last_name='HRAdmin',
+            role=User.Role.ADMIN,
+            department='HR',
+        )
+        hr_emp = User.objects.create_user(
+            username='hr_emp',
+            email='hr_emp@test.edu',
+            password='Password123!',
+            first_name='Helen',
+            last_name='HRStaff',
+            role=User.Role.EMPLOYEE,
+            department='HR',
+        )
+        math_emp = User.objects.create_user(
+            username='math_emp',
+            email='math_emp@test.edu',
+            password='Password123!',
+            first_name='Adrian',
+            last_name='MathStaff',
+            role=User.Role.EMPLOYEE,
+            department='Mathematics',
+        )
+        now = timezone.now()
+        today = timezone.localdate()
+        AttendanceRecord.objects.create(
+            user=hr_emp, shift=self.shift, date=today, clock_in=now, created_by=hr_emp, updated_by=hr_emp
+        )
+        AttendanceRecord.objects.create(
+            user=math_emp, shift=self.shift, date=today, clock_in=now, created_by=math_emp, updated_by=math_emp
+        )
+        LeaveRequest.objects.create(
+            user=hr_emp, leave_type=LeaveRequest.LeaveType.SICK, start_date=today, end_date=today, reason='HR flu'
+        )
+        LeaveRequest.objects.create(
+            user=math_emp, leave_type=LeaveRequest.LeaveType.OFFICIAL_BUSINESS, start_date=today, end_date=today, reason='Math seminar'
+        )
+
+        self.client.login(username='hr_admin', password='Password123!')
+        response = self.client.get(reverse('admin_dashboard'))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Helen HRStaff')
+        self.assertContains(response, 'HR flu')
+        self.assertNotContains(response, 'Adrian MathStaff')
+        self.assertNotContains(response, 'Math seminar')
+        self.assertEqual(response.context['total_staff'], 1)
+        self.assertEqual(response.context['present_today'], 1)
+
+    def test_hr_admin_cannot_review_other_department_leave_request(self):
+        """An HR admin cannot approve or reject a Mathematics employee's leave request."""
+        User.objects.create_user(
+            username='hr_admin2',
+            email='hr_admin2@test.edu',
+            password='Password123!',
+            role=User.Role.ADMIN,
+            department='HR',
+        )
+        math_emp = User.objects.create_user(
+            username='math_emp2',
+            email='math_emp2@test.edu',
+            password='Password123!',
+            role=User.Role.EMPLOYEE,
+            department='Mathematics',
+        )
+        today = timezone.localdate()
+        leave_req = LeaveRequest.objects.create(
+            user=math_emp, leave_type=LeaveRequest.LeaveType.VACATION, start_date=today, end_date=today, reason='Family trip'
+        )
+        self.client.login(username='hr_admin2', password='Password123!')
+        response = self.client.post(reverse('review_leave_request', args=[leave_req.pk]), {'action': 'approve'})
+        self.assertEqual(response.status_code, 302)
+        leave_req.refresh_from_db()
+        self.assertEqual(leave_req.status, LeaveRequest.RequestStatus.PENDING)
+
+    def test_employee_can_submit_leave_request_and_view_clock_page(self):
+        """Employees can access Clock In/Out page and submit Leave Requests."""
+        self._login_employee()
+        clock_resp = self.client.get(reverse('clock_page'))
+        self.assertEqual(clock_resp.status_code, 200)
+        self.assertContains(clock_resp, 'Verify your location, then punch.')
+
+        today = timezone.localdate()
+        leave_resp = self.client.post(reverse('leave_requests'), {
+            'leave_type': LeaveRequest.LeaveType.OFFICIAL_BUSINESS,
+            'start_date': today.isoformat(),
+            'end_date': today.isoformat(),
+            'reason': 'Division seminar at DepEd Cebu office.',
+        })
+        self.assertEqual(leave_resp.status_code, 302)
+        self.assertEqual(LeaveRequest.objects.filter(user=self.employee).count(), 1)
+
+    def test_missed_clockout_notification_appears(self):
+        """Forgetting to clock out yesterday triggers a navbar notification."""
+        yesterday = timezone.localdate() - timedelta(days=1)
+        AttendanceRecord.objects.create(
+            user=self.employee,
+            shift=self.shift,
+            date=yesterday,
+            clock_in=timezone.now() - timedelta(days=1, hours=2),
+            created_by=self.employee,
+            updated_by=self.employee,
+        )
+        self._login_employee()
+        resp = self.client.get(reverse('employee_dashboard'))
+        self.assertEqual(resp.status_code, 200)
+        self.assertContains(resp, 'You forgot to clock out yesterday')

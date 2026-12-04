@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import AttendanceAuditLog, AttendanceRecord, WorkShift
+from .models import AttendanceAuditLog, AttendanceRecord, LeaveRequest, WorkShift
 
 
 @admin.register(WorkShift)
@@ -22,3 +22,10 @@ class AttendanceAuditLogAdmin(admin.ModelAdmin):
     list_display = ('attendance', 'action', 'performed_by', 'created_at')
     list_filter = ('action', 'created_at')
     search_fields = ('attendance__user__username', 'remarks')
+
+
+@admin.register(LeaveRequest)
+class LeaveRequestAdmin(admin.ModelAdmin):
+    list_display = ('user', 'leave_type', 'start_date', 'end_date', 'status', 'reviewed_by', 'created_at')
+    list_filter = ('status', 'leave_type', 'start_date')
+    search_fields = ('user__username', 'user__first_name', 'user__last_name', 'reason')

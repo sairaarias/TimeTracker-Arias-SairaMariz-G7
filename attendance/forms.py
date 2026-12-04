@@ -2,7 +2,7 @@ from django import forms
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from .models import AttendanceRecord, WorkShift
+from .models import AttendanceRecord, LeaveRequest, WorkShift
 
 
 class ClockInForm(forms.ModelForm):
@@ -107,3 +107,23 @@ class EmployeeAttendanceUpdateForm(forms.ModelForm):
                 'This attendance record has been verified by an administrator and can no longer be edited.'
             )
         return cleaned_data
+
+
+class LeaveRequestForm(forms.ModelForm):
+    """Form for employees/staff to file leave or excuse requests."""
+
+    class Meta:
+        model = LeaveRequest
+        fields = ['leave_type', 'start_date', 'end_date', 'reason']
+        widgets = {
+            'leave_type': forms.Select(attrs={'class': 'form-select'}),
+            'start_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'end_date': forms.DateInput(attrs={'class': 'form-control', 'type': 'date'}),
+            'reason': forms.Textarea(
+                attrs={
+                    'class': 'form-control',
+                    'rows': 3,
+                    'placeholder': 'Briefly explain your request',
+                }
+            ),
+        }
