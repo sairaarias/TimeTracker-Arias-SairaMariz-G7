@@ -268,3 +268,70 @@ class AccountFeatureTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(User.objects.filter(username='weak_pass_user').exists())
         self.assertIn('password', response.context['form'].errors)
+
+    def test_registration_extracts_workplace_coordinates_from_map_link(self):
+        """Registration parses Google Maps URL coordinates for the 100m geofence."""
+        response = self.client.post(reverse('register'), {
+            'username': 'geo_staff',
+            'email': 'geostaff@school.edu',
+            'first_name': 'Geo',
+            'last_name': 'Staff',
+            'password': 'StrongPassword123!',
+            'password_confirm': 'StrongPassword123!',
+            'role': User.Role.EMPLOYEE,
+            'department': 'HR',
+            'workplace_map_link': 'https://www.google.com/maps/place/Cebu/@10.3157,123.8854,17z',
+        })
+        self.assertRedirects(response, reverse('login'))
+        user = User.objects.get(username='geo_staff')
+        self.assertAlmostEqual(user.workplace_latitude, 10.3157, places=4)
+        self.assertAlmostEqual(user.workplace_longitude, 123.8854, places=4)
+
+    def test_registration_rejects_map_link_without_coordinates(self):
+        """Map links without parseable coordinates fail form validation."""
+        response = self.client.post(reverse('register'), {
+            'username': 'bad_geo_staff',
+            'email': 'badgeo@school.edu',
+            'first_name': 'Bad',
+            'last_name': 'Geo',
+            'password': 'StrongPassword123!',
+            'password_confirm': 'StrongPassword123!',
+            'role': User.Role.EMPLOYEE,
+            'workplace_map_link': 'https://www.google.com/maps/search/cebu',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('workplace_map_link', response.context['form'].errors)
+
+    def test_clock_in_geofence_blocks_outside_100m_and_allows_inside_100m(self):
+        """Server-side 100m geofence denies clock-in >100m away and allows <=100m."""
+        from attendance.models import AttendanceRecord, WorkShift
+        from datetime import time
+
+        shift, _ = WorkShift.objects.get_or_create(
+            name='Regular Office Shift',
+            defaults={'start_time': time(8, 0), 'end_time': time(17, 0), 'grace_period_minutes': 15},
+        )
+        self.employee_user.workplace_latitude = 10.3157
+        self.employee_user.workplace_longitude = 123.8854
+        self.employee_user.save()
+        self.client.login(username='employee_juan', password='Password123!')
+
+        # ~500m away -> blocked
+        resp_far = self.client.post(reverse('clock_in'), {
+            'shift': shift.pk,
+            'work_mode': AttendanceRecord.WorkMode.ON_SITE,
+            'latitude': '10.3202',
+            'longitude': '123.8854',
+        })
+        self.assertRedirects(resp_far, reverse('clock_page'))
+        self.assertEqual(AttendanceRecord.objects.filter(user=self.employee_user).count(), 0)
+
+        # ~33m away -> allowed
+        resp_near = self.client.post(reverse('clock_in'), {
+            'shift': shift.pk,
+            'work_mode': AttendanceRecord.WorkMode.ON_SITE,
+            'latitude': '10.3160',
+            'longitude': '123.8854',
+        })
+        self.assertRedirects(resp_near, reverse('employee_dashboard'))
+        self.assertEqual(AttendanceRecord.objects.filter(user=self.employee_user).count(), 1)

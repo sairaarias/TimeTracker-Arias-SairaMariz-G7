@@ -135,7 +135,7 @@
                         </div>
 
                         <div id="distanceText" class="mono small mb-4" style="color:var(--green);">
-                            42m from Cebu Heritage Learning Center
+                            42m from {% if has_custom_workplace %}your registered workplace{% else %}Cebu Heritage Learning Center{% endif %}
                         </div>
 
                         {% if today_record %}
@@ -160,6 +160,8 @@
                             {% else %}
                                 <form method="post" action="{% url 'clock_in' %}" id="punchForm">
                                     {% csrf_token %}
+                                    <input type="hidden" name="latitude" id="gpsLat">
+                                    <input type="hidden" name="longitude" id="gpsLng">
                                     {% if clock_in_form %}
                                         <div class="d-none">
                                             {{ clock_in_form.shift }}
@@ -279,9 +281,12 @@
     const btnInside = document.getElementById('btnInside');
     const btnOutside = document.getElementById('btnOutside');
 
-    const WORKPLACE_LAT = 10.3157;
-    const WORKPLACE_LNG = 123.8854;
+    const WORKPLACE_LAT = {{ workplace_lat }};
+    const WORKPLACE_LNG = {{ workplace_lng }};
+    const WORKPLACE_LABEL = "{% if has_custom_workplace %}your registered workplace{% else %}Cebu Heritage Learning Center{% endif %}";
     const MAX_RADIUS_M = 100;
+    const gpsLatInput = document.getElementById('gpsLat');
+    const gpsLngInput = document.getElementById('gpsLng');
 
     function setGeofenceState(isInside, label) {
         if (isInside) {
@@ -317,12 +322,16 @@
         btnInside.addEventListener('click', () => {
             btnInside.classList.add('active');
             btnOutside.classList.remove('active');
-            setGeofenceState(true, '42m from Cebu Heritage Learning Center');
+            if (gpsLatInput) gpsLatInput.value = '';
+            if (gpsLngInput) gpsLngInput.value = '';
+            setGeofenceState(true, `42m from ${WORKPLACE_LABEL}`);
         });
         btnOutside.addEventListener('click', () => {
             btnOutside.classList.add('active');
             btnInside.classList.remove('active');
-            setGeofenceState(false, '285m from Cebu Heritage Learning Center (Outside 100m radius)');
+            if (gpsLatInput) gpsLatInput.value = '';
+            if (gpsLngInput) gpsLngInput.value = '';
+            setGeofenceState(false, `285m from ${WORKPLACE_LABEL} (Outside 100m radius)`);
         });
     }
 
@@ -331,10 +340,12 @@
             btnSimulate.classList.add('active');
             btnRealGps.classList.remove('active');
             simOptions.style.display = 'inline-flex';
+            if (gpsLatInput) gpsLatInput.value = '';
+            if (gpsLngInput) gpsLngInput.value = '';
             if (btnInside.classList.contains('active')) {
-                setGeofenceState(true, '42m from Cebu Heritage Learning Center');
+                setGeofenceState(true, `42m from ${WORKPLACE_LABEL}`);
             } else {
-                setGeofenceState(false, '285m from Cebu Heritage Learning Center (Outside 100m radius)');
+                setGeofenceState(false, `285m from ${WORKPLACE_LABEL} (Outside 100m radius)`);
             }
         });
 
@@ -349,6 +360,8 @@
             distText.textContent = 'Checking real GPS location...';
             navigator.geolocation.getCurrentPosition(
                 pos => {
+                    if (gpsLatInput) gpsLatInput.value = pos.coords.latitude;
+                    if (gpsLngInput) gpsLngInput.value = pos.coords.longitude;
                     const dist = haversineMeters(
                         pos.coords.latitude,
                         pos.coords.longitude,
@@ -356,9 +369,9 @@
                         WORKPLACE_LNG
                     );
                     if (dist <= MAX_RADIUS_M) {
-                        setGeofenceState(true, `${dist}m from Cebu Heritage Learning Center`);
+                        setGeofenceState(true, `${dist}m from ${WORKPLACE_LABEL}`);
                     } else {
-                        setGeofenceState(false, `${dist}m from Cebu Heritage Learning Center (Outside 100m radius)`);
+                        setGeofenceState(false, `${dist}m from ${WORKPLACE_LABEL} (Outside 100m radius)`);
                     }
                 },
                 () => {
