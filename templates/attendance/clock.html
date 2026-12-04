@@ -1,0 +1,372 @@
+{% extends 'base.html' %}
+
+{% block title %}Clock In / Out — TimeTracker{% endblock %}
+
+{% block extra_css %}
+<style>
+    .tt-geofence-ring {
+        width: 170px;
+        height: 170px;
+        border-radius: 50%;
+        border: 2px dashed var(--green);
+        background: rgba(127, 192, 149, 0.05);
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto;
+        transition: border-color 0.2s ease, background 0.2s ease;
+    }
+    .tt-geofence-ring.outside {
+        border-color: var(--red);
+        background: rgba(224, 108, 101, 0.06);
+    }
+    .tt-geofence-dot {
+        width: 14px;
+        height: 14px;
+        border-radius: 50%;
+        background: var(--green);
+        box-shadow: 0 0 0 5px rgba(127, 192, 149, 0.22);
+        margin-bottom: 10px;
+        transition: background 0.2s ease, box-shadow 0.2s ease;
+    }
+    .tt-geofence-ring.outside .tt-geofence-dot {
+        background: var(--red);
+        box-shadow: 0 0 0 5px rgba(224, 108, 101, 0.22);
+    }
+    .tt-punch-wrap {
+        width: 164px;
+        height: 164px;
+        border-radius: 50%;
+        padding: 7px;
+        border: 2px solid rgba(127, 192, 149, 0.28);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        margin: 0 auto;
+    }
+    .tt-punch-wrap.amber {
+        border-color: rgba(222, 154, 78, 0.35);
+    }
+    .tt-punch-wrap.disabled {
+        border-color: rgba(224, 108, 101, 0.3);
+    }
+    .tt-punch-btn {
+        width: 100%;
+        height: 100%;
+        border-radius: 50%;
+        border: none;
+        background: var(--green);
+        color: #101912;
+        font-weight: 800;
+        font-size: 1.15rem;
+        cursor: pointer;
+        transition: transform 0.15s ease, background 0.15s ease, opacity 0.15s ease;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+    }
+    .tt-punch-btn:hover:not(:disabled) {
+        transform: scale(1.03);
+        background: var(--green-deep);
+    }
+    .tt-punch-btn.amber {
+        background: var(--amber);
+        color: #18130B;
+    }
+    .tt-punch-btn:disabled {
+        background: var(--bg3);
+        color: var(--text-faint);
+        cursor: not-allowed;
+        border: 1px solid var(--border);
+    }
+    .tt-pill-switch {
+        display: inline-flex;
+        padding: 4px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        background: var(--bg);
+        gap: 4px;
+    }
+    .tt-pill-switch button {
+        border: none;
+        background: transparent;
+        color: var(--text-dim);
+        font-size: 0.78rem;
+        font-weight: 600;
+        padding: 0.38rem 0.95rem;
+        border-radius: 999px;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+    }
+    .tt-pill-switch button.active {
+        background: var(--bg3);
+        color: var(--green);
+        border: 1px solid var(--border);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-xl-11">
+        <!-- Header -->
+        <div class="mb-4">
+            <div class="eyebrow mb-1">Clock In / Out</div>
+            <h2 class="fw-bold mb-1" style="font-size:2rem;">Verify your location, then punch.</h2>
+            <p class="text-muted small mb-0">
+                Clock-in is only approved when your device location falls within the workplace radius (GPS geofencing).
+            </p>
+        </div>
+
+        <div class="row g-4 align-items-stretch">
+            <!-- Left Card: Clock & Geofence -->
+            <div class="col-lg-7">
+                <div class="card p-4 p-md-5 text-center h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <div id="liveClockMain" class="mono fw-bold" style="font-size:2.4rem;letter-spacing:0.04em;color:var(--text);">--:--:-- --</div>
+                        <div id="liveDateMain" class="small text-muted mb-4">{{ today|date:"l, F d, Y" }}</div>
+
+                        <!-- Geofence Ring -->
+                        <div id="geofenceRing" class="tt-geofence-ring mb-3">
+                            <div class="tt-geofence-dot"></div>
+                            <span class="mono" style="font-size:0.72rem;color:var(--text-dim);">100m radius</span>
+                        </div>
+
+                        <div id="distanceText" class="mono small mb-4" style="color:var(--green);">
+                            42m from Cebu Heritage Learning Center
+                        </div>
+
+                        {% if today_record %}
+                            {% if not today_record.is_clocked_out %}
+                                <form method="post" action="{% url 'clock_out' %}" id="punchForm">
+                                    {% csrf_token %}
+                                    <div id="punchWrap" class="tt-punch-wrap amber mb-4">
+                                        <button type="submit" id="punchBtn" class="tt-punch-btn amber">Clock Out</button>
+                                    </div>
+                                </form>
+                            {% else %}
+                                <div class="tt-punch-wrap disabled mb-4">
+                                    <button type="button" class="tt-punch-btn" disabled>Shift Done</button>
+                                </div>
+                            {% endif %}
+                        {% else %}
+                            {% if user.is_admin_role %}
+                                <div class="tt-punch-wrap disabled mb-3">
+                                    <button type="button" class="tt-punch-btn" disabled>Admin View</button>
+                                </div>
+                                <div class="small text-muted mb-3">Staff members punch in from this terminal.</div>
+                            {% else %}
+                                <form method="post" action="{% url 'clock_in' %}" id="punchForm">
+                                    {% csrf_token %}
+                                    {% if clock_in_form %}
+                                        <div class="d-none">
+                                            {{ clock_in_form.shift }}
+                                            {{ clock_in_form.work_mode }}
+                                        </div>
+                                    {% endif %}
+                                    <div id="punchWrap" class="tt-punch-wrap mb-4">
+                                        <button type="submit" id="punchBtn" class="tt-punch-btn">Clock In</button>
+                                    </div>
+                                </form>
+                            {% endif %}
+                        {% endif %}
+                    </div>
+
+                    <!-- Location Controls -->
+                    <div class="d-flex flex-column align-items-center gap-2 mt-2">
+                        <div class="tt-pill-switch">
+                            <button type="button" id="btnSimulate" class="active">Simulate location</button>
+                            <button type="button" id="btnRealGps">Use real GPS</button>
+                        </div>
+                        <div class="tt-pill-switch" id="simOptions">
+                            <button type="button" id="btnInside" class="active">Inside workplace</button>
+                            <button type="button" id="btnOutside">Outside workplace</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Right Card: Today's Log -->
+            <div class="col-lg-5">
+                <div class="card p-4 h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <h5 class="fw-bold mb-4">Today's log</h5>
+
+                        {% if today_record %}
+                            <div class="p-3 rounded-3 mb-3" style="background:var(--bg);border:1px solid var(--border);">
+                                <div class="d-flex justify-content-between align-items-center mb-2">
+                                    <span class="eyebrow" style="color:var(--text-faint);">Status</span>
+                                    <span class="badge {{ today_record.status_badge_class }} px-2 py-1 rounded-pill mono">
+                                        {{ today_record.get_status_display }}
+                                    </span>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mb-2 small">
+                                    <span class="text-muted">Time In</span>
+                                    <span class="mono fw-semibold text-dark">{{ today_record.clock_in|time:"h:i A" }}</span>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mb-2 small">
+                                    <span class="text-muted">Time Out</span>
+                                    <span class="mono fw-semibold text-dark">
+                                        {% if today_record.clock_out %}{{ today_record.clock_out|time:"h:i A" }}{% else %}In Progress{% endif %}
+                                    </span>
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center small">
+                                    <span class="text-muted">Hours Rendered</span>
+                                    <span class="mono fw-semibold text-dark">
+                                        {% if today_record.total_hours %}{{ today_record.total_hours }}h{% else %}&mdash;{% endif %}
+                                    </span>
+                                </div>
+                            </div>
+                        {% else %}
+                            <div class="text-center py-4">
+                                <div class="fs-4 mb-2" style="color:var(--red);"><i class="bi bi-pin-fill"></i></div>
+                                <p class="text-muted small mb-0">
+                                    No punches yet today. Clock in once you're within range.
+                                </p>
+                            </div>
+                        {% endif %}
+                    </div>
+
+                    <div class="pt-3 border-top">
+                        <p class="text-muted small mb-0">
+                            Clock-in cutoff is <strong class="mono text-dark">8:00 AM</strong> with a 15-minute grace period.
+                            Arriving after <strong class="mono text-dark">8:15 AM</strong> is logged as late.
+                        </p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    function updateClock() {
+        const now = new Date();
+        const timeEl = document.getElementById('liveClockMain');
+        const dateEl = document.getElementById('liveDateMain');
+        if (timeEl) {
+            timeEl.textContent = now.toLocaleTimeString('en-US', {
+                hour: '2-digit',
+                minute: '2-digit',
+                second: '2-digit',
+                hour12: true
+            });
+        }
+        if (dateEl) {
+            dateEl.textContent = now.toLocaleDateString('en-US', {
+                weekday: 'long',
+                year: 'numeric',
+                month: 'long',
+                day: 'numeric'
+            });
+        }
+    }
+    updateClock();
+    setInterval(updateClock, 1000);
+
+    const ring = document.getElementById('geofenceRing');
+    const distText = document.getElementById('distanceText');
+    const punchBtn = document.getElementById('punchBtn');
+    const punchWrap = document.getElementById('punchWrap');
+    const btnSimulate = document.getElementById('btnSimulate');
+    const btnRealGps = document.getElementById('btnRealGps');
+    const simOptions = document.getElementById('simOptions');
+    const btnInside = document.getElementById('btnInside');
+    const btnOutside = document.getElementById('btnOutside');
+
+    const WORKPLACE_LAT = 10.3157;
+    const WORKPLACE_LNG = 123.8854;
+    const MAX_RADIUS_M = 100;
+
+    function setGeofenceState(isInside, label) {
+        if (isInside) {
+            ring.classList.remove('outside');
+            distText.style.color = 'var(--green)';
+            distText.textContent = label;
+            if (punchBtn && punchBtn.textContent.trim() === 'Clock In') {
+                punchBtn.disabled = false;
+                if (punchWrap) punchWrap.classList.remove('disabled');
+            }
+        } else {
+            ring.classList.add('outside');
+            distText.style.color = 'var(--red)';
+            distText.textContent = label;
+            if (punchBtn && punchBtn.textContent.trim() === 'Clock In') {
+                punchBtn.disabled = true;
+                if (punchWrap) punchWrap.classList.add('disabled');
+            }
+        }
+    }
+
+    function haversineMeters(lat1, lon1, lat2, lon2) {
+        const R = 6371000;
+        const toRad = d => d * Math.PI / 180;
+        const dLat = toRad(lat2 - lat1);
+        const dLon = toRad(lon2 - lon1);
+        const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+        return Math.round(R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)));
+    }
+
+    if (btnInside && btnOutside) {
+        btnInside.addEventListener('click', () => {
+            btnInside.classList.add('active');
+            btnOutside.classList.remove('active');
+            setGeofenceState(true, '42m from Cebu Heritage Learning Center');
+        });
+        btnOutside.addEventListener('click', () => {
+            btnOutside.classList.add('active');
+            btnInside.classList.remove('active');
+            setGeofenceState(false, '285m from Cebu Heritage Learning Center (Outside 100m radius)');
+        });
+    }
+
+    if (btnSimulate && btnRealGps) {
+        btnSimulate.addEventListener('click', () => {
+            btnSimulate.classList.add('active');
+            btnRealGps.classList.remove('active');
+            simOptions.style.display = 'inline-flex';
+            if (btnInside.classList.contains('active')) {
+                setGeofenceState(true, '42m from Cebu Heritage Learning Center');
+            } else {
+                setGeofenceState(false, '285m from Cebu Heritage Learning Center (Outside 100m radius)');
+            }
+        });
+
+        btnRealGps.addEventListener('click', () => {
+            btnRealGps.classList.add('active');
+            btnSimulate.classList.remove('active');
+            simOptions.style.display = 'none';
+            if (!navigator.geolocation) {
+                setGeofenceState(false, 'GPS not supported on this browser');
+                return;
+            }
+            distText.textContent = 'Checking real GPS location...';
+            navigator.geolocation.getCurrentPosition(
+                pos => {
+                    const dist = haversineMeters(
+                        pos.coords.latitude,
+                        pos.coords.longitude,
+                        WORKPLACE_LAT,
+                        WORKPLACE_LNG
+                    );
+                    if (dist <= MAX_RADIUS_M) {
+                        setGeofenceState(true, `${dist}m from Cebu Heritage Learning Center`);
+                    } else {
+                        setGeofenceState(false, `${dist}m from Cebu Heritage Learning Center (Outside 100m radius)`);
+                    }
+                },
+                () => {
+                    setGeofenceState(false, 'Unable to retrieve GPS location (permission denied)');
+                }
+            );
+        });
+    }
+})();
+</script>
+{% endblock %}

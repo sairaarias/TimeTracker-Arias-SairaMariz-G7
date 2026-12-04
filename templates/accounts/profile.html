@@ -1,97 +1,52 @@
 ﻿{% extends 'base.html' %}
 
-{% block title %}My Profile — TimeTracker{% endblock %}
+{% block title %}Profile — TimeTracker{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center py-2">
     <div class="col-lg-7">
         <div class="mb-4">
-            <div class="eyebrow mb-1">PROFILE</div>
-            <h2 class="fw-bold mb-1">{{ user_obj.display_name }}</h2>
-            <p class="text-muted small mb-0">View and update your personal details.</p>
+            <div class="eyebrow mb-1">Profile</div>
+            <h2 class="fw-bold mb-1" style="font-size:2rem;">Your details</h2>
+            <p class="text-muted small mb-0">View and update your personal information.</p>
         </div>
 
         <div class="card p-4">
-            <div class="d-flex flex-column flex-sm-row align-items-center align-items-sm-start gap-4 mb-4 pb-4 border-bottom">
+            <div class="d-flex align-items-center gap-3 mb-4">
+                {% if user_obj.profile_photo %}
+                    <img src="{{ user_obj.profile_photo.url }}" alt="{{ user_obj.display_name }}" class="rounded-circle border" width="60" height="60" style="object-fit:cover;border-color:var(--border) !important;">
+                {% else %}
+                    <div class="rounded-circle d-flex align-items-center justify-content-center fw-bold fs-5" style="width:60px;height:60px;background:var(--bg3);border:1.5px solid var(--border);color:var(--green);">
+                        {{ user_obj.display_name|slice:":2"|upper }}
+                    </div>
+                {% endif %}
                 <div>
-                    {% if user_obj.profile_photo %}
-                        <img src="{{ user_obj.profile_photo.url }}" alt="{{ user_obj.display_name }}" class="avatar-img border" width="84" height="84" style="border-color:var(--green) !important;">
-                    {% else %}
-                        <div class="d-flex align-items-center justify-content-center fw-bold fs-3" style="width:84px;height:84px;border-radius:22px;background:var(--green-soft);border:1.5px solid var(--green);color:var(--green);">
-                            {{ user_obj.display_name|slice:":2"|upper }}
-                        </div>
-                    {% endif %}
-                </div>
-                <div class="text-center text-sm-start">
-                    <h4 class="fw-bold text-dark mb-1">{{ user_obj.display_name }}</h4>
-                    <div class="mono small text-muted mb-2">
-                        {% if user_obj.is_admin_role %}Admin{% else %}Staff{% endif %}
-                        {% if user_obj.department %} &middot; {{ user_obj.department }}{% endif %}
-                        &middot; @{{ user_obj.username }}
-                    </div>
-                    <div class="d-flex flex-wrap gap-2 justify-content-center justify-content-sm-start">
-                        {% if user_obj.is_admin_role %}
-                            <span class="badge badge-role-admin px-3 py-1 rounded-pill"><i class="bi bi-shield-lock-fill me-1"></i>Administrator</span>
-                        {% else %}
-                            <span class="badge badge-role-employee px-3 py-1 rounded-pill"><i class="bi bi-person-badge me-1"></i>Employee</span>
-                        {% endif %}
-                        {% if user_obj.employee_id %}
-                            <span class="badge bg-secondary-subtle mono px-3 py-1 rounded-pill">{{ user_obj.employee_id }}</span>
-                        {% endif %}
+                    <div class="fw-bold fs-5 text-dark">{{ user_obj.display_name }}</div>
+                    <div class="small text-muted mono">
+                        {{ user_obj.employee_id|default:"EMP-000" }} &middot;
+                        {% if user_obj.is_admin_role %}Administrator{% else %}Staff{% endif %}
                     </div>
                 </div>
             </div>
 
-            <div class="row g-3 mb-4">
-                <div class="col-sm-6">
-                    <div class="p-3 rounded-3" style="background:var(--bg);border:1px solid var(--border);">
-                        <div class="eyebrow" style="color:var(--text-faint);">Full Name</div>
-                        <div class="fw-semibold text-dark mt-1">{{ user_obj.first_name|default:"--" }} {{ user_obj.last_name|default:"" }}</div>
+            <form method="post" action="{% url 'profile' %}">
+                {% csrf_token %}
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label" for="id_full_name">Full name</label>
+                        <input type="text" name="full_name" id="id_full_name" class="form-control" value="{{ user_obj.display_name }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label" for="id_department">Department / Subject</label>
+                        <input type="text" name="department" id="id_department" class="form-control" value="{{ user_obj.department|default:'' }}">
                     </div>
                 </div>
-                <div class="col-sm-6">
-                    <div class="p-3 rounded-3" style="background:var(--bg);border:1px solid var(--border);">
-                        <div class="eyebrow" style="color:var(--text-faint);">Email Address</div>
-                        <div class="fw-semibold text-dark mt-1">{{ user_obj.email }}</div>
-                    </div>
+                <div class="mb-4">
+                    <label class="form-label" for="id_email">Email</label>
+                    <input type="email" name="email" id="id_email" class="form-control" value="{{ user_obj.email }}" required>
                 </div>
-                <div class="col-sm-6">
-                    <div class="p-3 rounded-3" style="background:var(--bg);border:1px solid var(--border);">
-                        <div class="eyebrow" style="color:var(--text-faint);">Department / Office</div>
-                        <div class="fw-semibold text-dark mt-1">{{ user_obj.department|default:"Not specified" }}</div>
-                    </div>
-                </div>
-                <div class="col-sm-6">
-                    <div class="p-3 rounded-3" style="background:var(--bg);border:1px solid var(--border);">
-                        <div class="eyebrow" style="color:var(--text-faint);">Contact Number</div>
-                        <div class="fw-semibold text-dark mt-1">{{ user_obj.contact_number|default:"Not specified" }}</div>
-                    </div>
-                </div>
-                <div class="col-sm-6">
-                    <div class="p-3 rounded-3" style="background:var(--bg);border:1px solid var(--border);">
-                        <div class="eyebrow" style="color:var(--text-faint);">Employee / Staff ID</div>
-                        <div class="mono fw-semibold text-dark mt-1">{{ user_obj.employee_id|default:"Not assigned" }}</div>
-                    </div>
-                </div>
-                <div class="col-sm-6">
-                    <div class="p-3 rounded-3" style="background:var(--bg);border:1px solid var(--border);">
-                        <div class="eyebrow" style="color:var(--text-faint);">Member Since</div>
-                        <div class="mono fw-semibold text-dark mt-1">{{ user_obj.date_joined|date:"F d, Y" }}</div>
-                    </div>
-                </div>
-            </div>
-
-            <div class="d-grid gap-2">
-                <a href="{% url 'edit_profile' %}" class="btn btn-primary py-3">
-                    <i class="bi bi-pencil-square me-2"></i>Edit Profile
-                </a>
-                <form method="post" action="{% url 'logout' %}" class="d-grid m-0">
-                    {% csrf_token %}
-                    <button type="submit" class="btn btn-dark-surface py-3">
-                        Log out
-                    </button>
-                </form>
-            </div>
+                <button type="submit" class="btn btn-primary px-4 py-2">Save changes</button>
+            </form>
         </div>
     </div>
 </div>
