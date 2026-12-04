@@ -1,0 +1,39 @@
+{% extends 'base.html' %}
+
+{% block title %}403 Access Denied — TimeTracker{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center py-5">
+    <div class="col-md-7 col-lg-6">
+        <div class="card p-5 text-center" style="border-color:rgba(224,108,101,0.45);">
+            <div class="d-inline-flex align-items-center justify-content-center mx-auto mb-3"
+                 style="width:72px;height:72px;border-radius:20px;background:var(--red-soft);border:1.5px solid rgba(224,108,101,0.4);color:var(--red);font-size:2rem;">
+                <i class="bi bi-shield-exclamation"></i>
+            </div>
+            <div class="eyebrow mb-1" style="color:var(--red);">ERROR 403 &bull; ACCESS DENIED</div>
+            <h2 class="fw-bold mb-2">Permission Denied</h2>
+            <p class="text-muted mb-4">
+                {% if exception %}
+                    {{ exception }}
+                {% else %}
+                    You do not have permission to view or modify this resource. Employees may only access their own attendance records.
+                {% endif %}
+            </p>
+            <div class="d-flex justify-content-center gap-2 flex-wrap">
+                {% if user.is_authenticated %}
+                    <a href="{% url 'dashboard_redirect' %}" class="btn btn-primary px-4 py-2">
+                        <i class="bi bi-grid-1x2 me-1"></i>Back to My Dashboard
+                    </a>
+                {% else %}
+                    <a href="{% url 'login' %}" class="btn btn-primary px-4 py-2">
+                        <i class="bi bi-box-arrow-in-right me-1"></i>Sign In
+                    </a>
+                {% endif %}
+                <a href="{% url 'home' %}" class="btn btn-dark-surface px-4 py-2">
+                    <i class="bi bi-house-door me-1"></i>Return Home
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

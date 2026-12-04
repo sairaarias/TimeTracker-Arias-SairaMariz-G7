@@ -684,40 +684,40 @@
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3 gap-lg-1">
                     {% if user.is_authenticated %}
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'employee_dashboard' %}active{% endif %}" href="{% url 'dashboard_redirect' %}">
+                            <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'employee_dashboard' %}active{% endif %}" href="{% url 'dashboard_redirect' %}">
                                 Dashboard
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'clock_page' %}active{% endif %}" href="{% url 'clock_page' %}">
+                            <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'clock_page' %}active{% endif %}" href="{% url 'clock_page' %}">
                                 Clock In/Out
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link {% if 'attendance' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'my_attendance_list' %}">
+                            <a class="nav-link {% if request.resolver_match and 'attendance' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'my_attendance_list' %}">
                                 History
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'leave_requests' %}active{% endif %}" href="{% url 'leave_requests' %}">
+                            <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'leave_requests' %}active{% endif %}" href="{% url 'leave_requests' %}">
                                 Leave
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="nav-link {% if 'profile' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'profile' %}">
+                            <a class="nav-link {% if request.resolver_match and 'profile' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'profile' %}">
                                 Profile
                             </a>
                         </li>
                         {% if user.is_admin_role %}
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}" href="{% url 'admin_dashboard' %}">
+                            <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}" href="{% url 'admin_dashboard' %}">
                                 Admin Panel
                             </a>
                         </li>
                         {% endif %}
                     {% else %}
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'home' %}">
+                            <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'home' %}">
                                 Home
                             </a>
                         </li>
@@ -754,7 +754,10 @@
                             </a>
                         </li>
                         <li class="nav-item">
-                            <a class="btn btn-dark-surface btn-sm px-3 py-2" href="{% url 'logout' %}">Log out</a>
+                            <form method="post" action="{% url 'logout' %}" class="m-0">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-dark-surface btn-sm px-3 py-2">Log out</button>
+                            </form>
                         </li>
                     {% else %}
                         <li class="nav-item">
@@ -810,23 +813,23 @@
     {% if user.is_authenticated %}
     <!-- Mobile Bottom Navigation -->
     <nav class="tt-mobile-nav">
-        <a href="{% url 'dashboard_redirect' %}" class="{% if 'dashboard' in request.resolver_match.url_name %}active{% endif %}">
+        <a href="{% url 'dashboard_redirect' %}" class="{% if request.resolver_match and 'dashboard' in request.resolver_match.url_name %}active{% endif %}">
             <i class="bi bi-house-door-fill"></i>
             <span>Dashboard</span>
         </a>
-        <a href="{% url 'clock_page' %}" class="{% if request.resolver_match.url_name == 'clock_page' %}active{% endif %}">
+        <a href="{% url 'clock_page' %}" class="{% if request.resolver_match and request.resolver_match.url_name == 'clock_page' %}active{% endif %}">
             <i class="bi bi-geo-alt-fill"></i>
             <span>Clock</span>
         </a>
-        <a href="{% url 'my_attendance_list' %}" class="{% if 'attendance' in request.resolver_match.url_name %}active{% endif %}">
+        <a href="{% url 'my_attendance_list' %}" class="{% if request.resolver_match and 'attendance' in request.resolver_match.url_name %}active{% endif %}">
             <i class="bi bi-clock"></i>
             <span>History</span>
         </a>
-        <a href="{% url 'leave_requests' %}" class="{% if request.resolver_match.url_name == 'leave_requests' %}active{% endif %}">
+        <a href="{% url 'leave_requests' %}" class="{% if request.resolver_match and request.resolver_match.url_name == 'leave_requests' %}active{% endif %}">
             <i class="bi bi-calendar2-check"></i>
             <span>Leave</span>
         </a>
-        <a href="{% url 'profile' %}" class="{% if 'profile' in request.resolver_match.url_name %}active{% endif %}">
+        <a href="{% url 'profile' %}" class="{% if request.resolver_match and 'profile' in request.resolver_match.url_name %}active{% endif %}">
             <i class="bi bi-person-fill"></i>
             <span>Profile</span>
         </a>

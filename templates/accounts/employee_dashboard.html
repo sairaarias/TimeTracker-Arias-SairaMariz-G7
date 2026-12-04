@@ -196,6 +196,16 @@
         updateElapsed();
         setInterval(updateElapsed, 1000);
     }
+    // Prevent accidental double-click submissions on clock-in / clock-out forms
+    document.querySelectorAll('form[action*="clock-"]').forEach(function (form) {
+        form.addEventListener('submit', function () {
+            const btn = form.querySelector('button[type="submit"]');
+            if (btn) {
+                btn.disabled = true;
+                btn.textContent = 'Processing...';
+            }
+        });
+    });
 })();
 </script>
 {% endblock %}
