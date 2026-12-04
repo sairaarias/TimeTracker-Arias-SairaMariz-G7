@@ -1,0 +1,85 @@
+{% extends 'base.html' %}
+
+{% block title %}Leave & Excuse Requests — TimeTracker{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-xl-11">
+        <!-- Header -->
+        <div class="mb-4">
+            <div class="eyebrow mb-1">Leave &amp; Excuse Requests</div>
+            <h2 class="fw-bold mb-1" style="font-size:2rem;">File a request</h2>
+            <p class="text-muted small mb-0">
+                Submit a leave or excuse request for admin approval, and track the status of past requests.
+            </p>
+        </div>
+
+        <div class="row g-4 align-items-start">
+            <!-- Left Card: New Request -->
+            <div class="col-lg-6">
+                <div class="card p-4">
+                    <h5 class="fw-bold mb-3">New request</h5>
+                    <form method="post" action="{% url 'leave_requests' %}">
+                        {% csrf_token %}
+                        <div class="mb-3">
+                            <label class="form-label" for="{{ form.leave_type.id_for_label }}">Type</label>
+                            {{ form.leave_type }}
+                        </div>
+                        <div class="row g-3 mb-3">
+                            <div class="col-sm-6">
+                                <label class="form-label" for="{{ form.start_date.id_for_label }}">From</label>
+                                {{ form.start_date }}
+                                {% if form.start_date.errors %}
+                                    <div class="text-danger small mt-1">{{ form.start_date.errors|join:", " }}</div>
+                                {% endif %}
+                            </div>
+                            <div class="col-sm-6">
+                                <label class="form-label" for="{{ form.end_date.id_for_label }}">To</label>
+                                {{ form.end_date }}
+                                {% if form.end_date.errors %}
+                                    <div class="text-danger small mt-1">{{ form.end_date.errors|join:", " }}</div>
+                                {% endif %}
+                            </div>
+                        </div>
+                        <div class="mb-4">
+                            <label class="form-label" for="{{ form.reason.id_for_label }}">Reason</label>
+                            {{ form.reason }}
+                            {% if form.reason.errors %}
+                                <div class="text-danger small mt-1">{{ form.reason.errors|join:", " }}</div>
+                            {% endif %}
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100 py-2">Submit request</button>
+                    </form>
+                </div>
+            </div>
+
+            <!-- Right Card: Your Requests -->
+            <div class="col-lg-6">
+                <div class="card p-4">
+                    <h5 class="fw-bold mb-3">Your requests</h5>
+                    {% for req in user_requests %}
+                        <div class="py-3 {% if not forloop.last %}border-bottom{% endif %}">
+                            <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                                <div class="fw-bold text-dark">{{ req.get_leave_type_display }}</div>
+                                <span class="badge {{ req.status_badge_class }} px-2 py-1 rounded-pill">
+                                    {{ req.get_status_display }}
+                                </span>
+                            </div>
+                            <div class="small text-muted mb-1">
+                                {% if req.start_date == req.end_date %}
+                                    {{ req.start_date|date:"M d, Y" }}
+                                {% else %}
+                                    {{ req.start_date|date:"M d, Y" }} &ndash; {{ req.end_date|date:"M d, Y" }}
+                                {% endif %}
+                            </div>
+                            <div class="small text-muted">{{ req.reason }}</div>
+                        </div>
+                    {% empty %}
+                        <p class="text-muted small mb-0 py-3">No leave or excuse requests submitted yet.</p>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

@@ -92,30 +92,113 @@
             color: var(--text-dim) !important;
             font-weight: 600;
             font-size: 0.9rem;
-            border-radius: 8px;
-            padding: 0.45rem 0.85rem !important;
-            transition: color 0.15s ease, background 0.15s ease;
+            border-radius: 0;
+            padding: 0.55rem 0.9rem !important;
+            border-bottom: 2px solid transparent;
+            transition: color 0.15s ease, border-color 0.15s ease;
         }
 
-        .tt-navbar .nav-link:hover,
+        .tt-navbar .nav-link:hover {
+            color: var(--text) !important;
+        }
+
         .tt-navbar .nav-link.active {
             color: var(--green) !important;
-            background: var(--green-soft);
+            border-bottom-color: var(--green);
         }
 
         .tt-avatar-chip {
-            width: 34px;
-            height: 34px;
-            border-radius: 10px;
-            background: var(--green-soft);
-            border: 1.5px solid var(--green);
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--bg3);
+            border: 1.5px solid var(--border);
             color: var(--green);
-            font-weight: 800;
+            font-weight: 700;
             font-size: 0.8rem;
             display: inline-flex;
             align-items: center;
             justify-content: center;
             object-fit: cover;
+        }
+
+        .tt-bell-btn {
+            position: relative;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: var(--bg3);
+            border: 1px solid var(--border);
+            color: var(--text-dim);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: border-color 0.15s ease, color 0.15s ease;
+        }
+
+        .tt-bell-btn:hover {
+            border-color: var(--green);
+            color: var(--text);
+        }
+
+        .tt-bell-badge {
+            position: absolute;
+            top: -4px;
+            right: -4px;
+            min-width: 18px;
+            height: 18px;
+            padding: 0 5px;
+            border-radius: 999px;
+            background: var(--amber);
+            color: #12150F;
+            font-size: 0.68rem;
+            font-weight: 800;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .tt-notif-dropdown {
+            width: 340px;
+            max-width: 90vw;
+            background-color: var(--bg2) !important;
+            border: 1px solid var(--border) !important;
+            border-radius: 10px !important;
+            padding: 0 !important;
+            overflow: hidden;
+        }
+
+        .tt-notif-header {
+            padding: 0.75rem 1rem;
+            border-bottom: 1px solid var(--border);
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: var(--text-dim);
+            text-transform: uppercase;
+        }
+
+        .tt-notif-item {
+            padding: 0.85rem 1rem;
+            font-size: 0.85rem;
+            color: var(--text);
+            border-bottom: 1px solid var(--border);
+            line-height: 1.45;
+        }
+
+        .tt-notif-item:last-child {
+            border-bottom: none;
+        }
+
+        .tt-notif-item a {
+            color: var(--text);
+            text-decoration: underline;
+            font-weight: 600;
+        }
+
+        .tt-notif-item a:hover {
+            color: var(--green);
         }
 
         /* Cards & Containers */
@@ -599,27 +682,43 @@
 
             <div class="collapse navbar-collapse" id="navbarContent">
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3 gap-lg-1">
-                    <li class="nav-item">
-                        <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'home' %}">
-                            <i class="bi bi-house-door me-1"></i>Home
-                        </a>
-                    </li>
                     {% if user.is_authenticated %}
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match and 'dashboard' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'dashboard_redirect' %}">
-                                <i class="bi bi-grid-1x2 me-1"></i>Dashboard
+                            <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'employee_dashboard' %}active{% endif %}" href="{% url 'dashboard_redirect' %}">
+                                Dashboard
                             </a>
                         </li>
-                        {% if not user.is_admin_role %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'clock_page' %}active{% endif %}" href="{% url 'clock_page' %}">
+                                Clock In/Out
+                            </a>
+                        </li>
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match and 'attendance' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'my_attendance_list' %}">
-                                <i class="bi bi-clock-history me-1"></i>History
+                                History
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'leave_requests' %}active{% endif %}" href="{% url 'leave_requests' %}">
+                                Leave
+                            </a>
+                        </li>
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match and 'profile' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'profile' %}">
+                                Profile
+                            </a>
+                        </li>
+                        {% if user.is_admin_role %}
+                        <li class="nav-item">
+                            <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}" href="{% url 'admin_dashboard' %}">
+                                Admin Panel
                             </a>
                         </li>
                         {% endif %}
+                    {% else %}
                         <li class="nav-item">
-                            <a class="nav-link {% if request.resolver_match and 'profile' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'profile' %}">
-                                <i class="bi bi-person me-1"></i>Profile
+                            <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'home' %}active{% endif %}" href="{% url 'home' %}">
+                                Home
                             </a>
                         </li>
                     {% endif %}
@@ -627,41 +726,38 @@
 
                 <ul class="navbar-nav ms-auto align-items-lg-center gap-2">
                     {% if user.is_authenticated %}
-                        <li class="nav-item my-1 my-lg-0">
-                            {% if user.is_admin_role %}
-                                <span class="badge badge-role-admin px-3 py-2 rounded-pill"><i class="bi bi-shield-lock-fill me-1"></i>ADMIN</span>
-                            {% else %}
-                                <span class="badge badge-role-employee px-3 py-2 rounded-pill"><i class="bi bi-person-badge me-1"></i>STAFF</span>
-                            {% endif %}
-                        </li>
                         <li class="nav-item dropdown">
-                            <a class="nav-link dropdown-toggle d-flex align-items-center gap-2" href="#" id="userDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false">
+                            <button class="tt-bell-btn" type="button" id="notifDropdown" data-bs-toggle="dropdown" aria-expanded="false" aria-label="Notifications">
+                                <i class="bi bi-bell"></i>
+                                {% if tt_notifications_count > 0 %}
+                                    <span class="tt-bell-badge">{{ tt_notifications_count }}</span>
+                                {% endif %}
+                            </button>
+                            <div class="dropdown-menu dropdown-menu-end shadow tt-notif-dropdown" aria-labelledby="notifDropdown">
+                                <div class="tt-notif-header">Notifications</div>
+                                {% for notif in tt_notifications %}
+                                    <div class="tt-notif-item">
+                                        {{ notif.message_prefix }}<a href="{{ notif.link_url }}">{{ notif.link_text }}</a>{{ notif.message_suffix }}
+                                    </div>
+                                {% empty %}
+                                    <div class="tt-notif-item text-muted">No new notifications.</div>
+                                {% endfor %}
+                            </div>
+                        </li>
+                        <li class="nav-item">
+                            <a href="{% url 'profile' %}" class="text-decoration-none" title="{{ user.display_name }}">
                                 {% if user.profile_photo %}
                                     <img src="{{ user.profile_photo.url }}" alt="{{ user.display_name }}" class="tt-avatar-chip">
                                 {% else %}
                                     <span class="tt-avatar-chip">{{ user.display_name|slice:":2"|upper }}</span>
                                 {% endif %}
-                                <span class="text-dark">{{ user.display_name }}</span>
                             </a>
-                            <ul class="dropdown-menu dropdown-menu-end shadow" aria-labelledby="userDropdown">
-                                <li>
-                                    <div class="px-3 py-2 border-bottom">
-                                        <div class="fw-bold text-dark">{{ user.display_name }}</div>
-                                        <div class="small text-muted mono">{{ user.email }}</div>
-                                    </div>
-                                </li>
-                                <li><a class="dropdown-item mt-1" href="{% url 'profile' %}"><i class="bi bi-person me-2"></i>My Profile</a></li>
-                                <li><a class="dropdown-item" href="{% url 'edit_profile' %}"><i class="bi bi-sliders me-2"></i>Edit Profile</a></li>
-                                <li><hr class="dropdown-divider"></li>
-                                <li>
-                                    <form method="post" action="{% url 'logout' %}" class="m-0">
-                                        {% csrf_token %}
-                                        <button type="submit" class="dropdown-item text-danger w-100 text-start border-0 bg-transparent">
-                                            <i class="bi bi-box-arrow-right me-2"></i>Log out
-                                        </button>
-                                    </form>
-                                </li>
-                            </ul>
+                        </li>
+                        <li class="nav-item">
+                            <form method="post" action="{% url 'logout' %}" class="m-0">
+                                {% csrf_token %}
+                                <button type="submit" class="btn btn-dark-surface btn-sm px-3 py-2">Log out</button>
+                            </form>
                         </li>
                     {% else %}
                         <li class="nav-item">
@@ -721,12 +817,18 @@
             <i class="bi bi-house-door-fill"></i>
             <span>Dashboard</span>
         </a>
-        {% if not user.is_admin_role %}
+        <a href="{% url 'clock_page' %}" class="{% if request.resolver_match and request.resolver_match.url_name == 'clock_page' %}active{% endif %}">
+            <i class="bi bi-geo-alt-fill"></i>
+            <span>Clock</span>
+        </a>
         <a href="{% url 'my_attendance_list' %}" class="{% if request.resolver_match and 'attendance' in request.resolver_match.url_name %}active{% endif %}">
             <i class="bi bi-clock"></i>
             <span>History</span>
         </a>
-        {% endif %}
+        <a href="{% url 'leave_requests' %}" class="{% if request.resolver_match and request.resolver_match.url_name == 'leave_requests' %}active{% endif %}">
+            <i class="bi bi-calendar2-check"></i>
+            <span>Leave</span>
+        </a>
         <a href="{% url 'profile' %}" class="{% if request.resolver_match and 'profile' in request.resolver_match.url_name %}active{% endif %}">
             <i class="bi bi-person-fill"></i>
             <span>Profile</span>
