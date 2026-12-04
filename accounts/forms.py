@@ -7,6 +7,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 
 from .models import CustomUser
+from .utils import extract_coordinates_from_map_link
 
 MAX_PHOTO_SIZE_BYTES = 2 * 1024 * 1024  # 2 MB
 ALLOWED_PHOTO_EXTENSIONS = {'.jpg', '.jpeg', '.png', '.webp', '.gif'}
@@ -64,6 +65,7 @@ class RegistrationForm(forms.ModelForm):
             'employee_id',
             'department',
             'contact_number',
+            'workplace_map_link',
             'profile_photo',
         ]
         widgets = {
@@ -75,6 +77,10 @@ class RegistrationForm(forms.ModelForm):
             'employee_id': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. EMP-2026-001'}),
             'department': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. High School Faculty / HR'}),
             'contact_number': forms.TextInput(attrs={'class': 'form-control', 'placeholder': 'e.g. +63 912 345 6789'}),
+            'workplace_map_link': forms.URLInput(attrs={
+                'class': 'form-control',
+                'placeholder': 'e.g. https://www.google.com/maps/@10.3157,123.8854,17z',
+            }),
             'profile_photo': forms.FileInput(attrs={'class': 'form-control'}),
         }
 
@@ -128,6 +134,21 @@ class RegistrationForm(forms.ModelForm):
     def clean_profile_photo(self):
         return _validate_profile_photo(self.cleaned_data.get('profile_photo'))
 
+    def clean_workplace_map_link(self):
+        link = (self.cleaned_data.get('workplace_map_link') or '').strip()
+        if not link:
+            self._workplace_coords = None
+            return None
+        coords = extract_coordinates_from_map_link(link)
+        if not coords:
+            raise ValidationError(
+                'Could not extract coordinates from this map link. '
+                'Please paste a Google Maps or OpenStreetMap URL containing coordinates '
+                '(e.g. https://www.google.com/maps/@10.3157,123.8854,17z).'
+            )
+        self._workplace_coords = coords
+        return link
+
     def clean(self):
         cleaned_data = super().clean()
         password = cleaned_data.get('password')
@@ -152,6 +173,9 @@ class RegistrationForm(forms.ModelForm):
     def save(self, commit=True):
         user = super().save(commit=False)
         user.set_password(self.cleaned_data['password'])
+        coords = getattr(self, '_workplace_coords', None)
+        if coords:
+            user.workplace_latitude, user.workplace_longitude = coords
         if commit:
             user.save()
         return user
@@ -254,3 +278,18 @@ class UserProfileUpdateForm(forms.ModelForm):
 
     def clean_profile_photo(self):
         return _validate_profile_photo(self.cleaned_data.get('profile_photo'))
+
+    def clean_workplace_map_link(self):
+        link = (self.cleaned_data.get('workplace_map_link') or '').strip()
+        if not link:
+            self._workplace_coords = None
+            return None
+        coords = extract_coordinates_from_map_link(link)
+        if not coords:
+            raise ValidationError(
+                'Could not extract coordinates from this map link. '
+                'Please paste a Google Maps or OpenStreetMap URL containing coordinates '
+                '(e.g. https://www.google.com/maps/@10.3157,123.8854,17z).'
+            )
+        self._workplace_coords = coords
+        return link

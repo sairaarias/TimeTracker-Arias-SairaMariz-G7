@@ -40,6 +40,22 @@ class CustomUser(AbstractUser):
         null=True,
         verbose_name='Profile Photo'
     )
+    workplace_map_link = models.URLField(
+        max_length=500,
+        blank=True,
+        null=True,
+        verbose_name='Workplace Map Link'
+    )
+    workplace_latitude = models.FloatField(
+        blank=True,
+        null=True,
+        verbose_name='Workplace Latitude'
+    )
+    workplace_longitude = models.FloatField(
+        blank=True,
+        null=True,
+        verbose_name='Workplace Longitude'
+    )
 
     @property
     def is_admin_role(self):

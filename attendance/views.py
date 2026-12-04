@@ -10,6 +10,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from accounts.decorators import admin_required, employee_required
+from accounts.utils import haversine_meters
 
 from .forms import AttendanceFilterForm, ClockInForm, ClockOutForm, EmployeeAttendanceUpdateForm, LeaveRequestForm
 from .models import AttendanceAuditLog, AttendanceRecord, LeaveRequest, WorkShift
@@ -41,12 +42,22 @@ def clock_page_view(request):
     elif not today_record.is_clocked_out:
         clock_out_form = ClockOutForm(record=today_record)
 
+    has_custom_workplace = (
+        request.user.workplace_latitude is not None
+        and request.user.workplace_longitude is not None
+    )
+    workplace_lat = request.user.workplace_latitude if has_custom_workplace else 10.3157
+    workplace_lng = request.user.workplace_longitude if has_custom_workplace else 123.8854
+
     return render(request, 'attendance/clock.html', {
         'today_record': today_record,
         'clock_in_form': clock_in_form,
         'clock_out_form': clock_out_form,
         'default_shift': default_shift,
         'today': today,
+        'workplace_lat': workplace_lat,
+        'workplace_lng': workplace_lng,
+        'has_custom_workplace': has_custom_workplace,
     })
 
 
@@ -55,6 +66,33 @@ def clock_page_view(request):
 @require_POST
 def clock_in_view(request):
     """Creates a new daily AttendanceRecord and audit log atomically for the logged-in employee."""
+    raw_lat = (request.POST.get('latitude') or '').strip()
+    raw_lng = (request.POST.get('longitude') or '').strip()
+    if (
+        raw_lat
+        and raw_lng
+        and request.user.workplace_latitude is not None
+        and request.user.workplace_longitude is not None
+    ):
+        try:
+            user_lat = float(raw_lat)
+            user_lng = float(raw_lng)
+        except ValueError:
+            messages.error(request, 'Invalid GPS coordinates provided.')
+            return redirect('clock_page')
+        distance_m = haversine_meters(
+            user_lat,
+            user_lng,
+            request.user.workplace_latitude,
+            request.user.workplace_longitude,
+        )
+        if distance_m > 100.0:
+            messages.error(
+                request,
+                f'Clock-in denied: you are {distance_m:.0f}m away from your registered workplace (must be within 100m).',
+            )
+            return redirect('clock_page')
+
     form = ClockInForm(request.POST, user=request.user)
     if form.is_valid():
         now = timezone.now()
