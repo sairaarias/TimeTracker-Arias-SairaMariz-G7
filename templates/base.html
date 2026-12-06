@@ -683,6 +683,7 @@
             <div class="collapse navbar-collapse" id="navbarContent">
                 <ul class="navbar-nav me-auto mb-2 mb-lg-0 ms-lg-3 gap-lg-1">
                     {% if user.is_authenticated %}
+                        {% if not user.is_admin_role %}
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match and request.resolver_match.url_name == 'employee_dashboard' %}active{% endif %}" href="{% url 'dashboard_redirect' %}">
                                 Dashboard
@@ -703,6 +704,7 @@
                                 Leave
                             </a>
                         </li>
+                        {% endif %}
                         <li class="nav-item">
                             <a class="nav-link {% if request.resolver_match and 'profile' in request.resolver_match.url_name %}active{% endif %}" href="{% url 'profile' %}">
                                 Profile
@@ -813,6 +815,7 @@
     {% if user.is_authenticated %}
     <!-- Mobile Bottom Navigation -->
     <nav class="tt-mobile-nav">
+        {% if not user.is_admin_role %}
         <a href="{% url 'dashboard_redirect' %}" class="{% if request.resolver_match and 'dashboard' in request.resolver_match.url_name %}active{% endif %}">
             <i class="bi bi-house-door-fill"></i>
             <span>Dashboard</span>
@@ -829,6 +832,12 @@
             <i class="bi bi-calendar2-check"></i>
             <span>Leave</span>
         </a>
+        {% else %}
+        <a href="{% url 'admin_dashboard' %}" class="{% if request.resolver_match and request.resolver_match.url_name == 'admin_dashboard' %}active{% endif %}">
+            <i class="bi bi-shield-lock-fill"></i>
+            <span>Admin Panel</span>
+        </a>
+        {% endif %}
         <a href="{% url 'profile' %}" class="{% if request.resolver_match and 'profile' in request.resolver_match.url_name %}active{% endif %}">
             <i class="bi bi-person-fill"></i>
             <span>Profile</span>
