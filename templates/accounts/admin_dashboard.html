@@ -26,8 +26,8 @@
         </p>
     </div>
 
+    {% if not admin_department and all_departments %}
     <div class="d-flex gap-2 align-items-center flex-wrap">
-        {% if not admin_department and all_departments %}
         <form method="get" class="d-flex gap-2 align-items-center">
             <select name="department" class="form-select form-select-sm" onchange="this.form.submit()">
                 <option value="">All Departments</option>
@@ -36,17 +36,8 @@
                 {% endfor %}
             </select>
         </form>
-        {% endif %}
-        <a href="{% url 'profile' %}" class="btn btn-dark-surface btn-sm px-3 py-2">
-            <i class="bi bi-person me-1"></i>My Profile
-        </a>
-        <form method="post" action="{% url 'logout' %}" class="m-0">
-            {% csrf_token %}
-            <button type="submit" class="btn btn-outline-danger btn-sm px-3 py-2">
-                <i class="bi bi-box-arrow-right me-1"></i>Log Out
-            </button>
-        </form>
     </div>
+    {% endif %}
 </div>
 
 <!-- Admin KPI Row -->
