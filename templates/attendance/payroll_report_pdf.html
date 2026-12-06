@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Payroll Attendance Report — TimeTracker</title>
+    <style>
+        @page { size: A4; margin: 16mm; }
+        body { font-family: "Segoe UI", Arial, sans-serif; color: #1a1f16; margin: 24px; background: #fff; }
+        .toolbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; padding-bottom: 12px; border-bottom: 1px solid #d5e0d5; }
+        .btn { padding: 8px 16px; border-radius: 6px; border: 1px solid #2d6a4f; background: #2d6a4f; color: #fff; font-weight: 600; cursor: pointer; text-decoration: none; font-size: 13px; }
+        .btn-outline { background: #fff; color: #2d6a4f; }
+        h1 { margin: 0 0 4px 0; font-size: 20pt; color: #12150f; }
+        .meta { color: #4a5544; font-size: 10pt; margin-bottom: 18px; }
+        table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+        th, td { border: 1px solid #cfd8cf; padding: 8px 10px; text-align: left; }
+        th { background: #eaf1ea; font-weight: 700; }
+        td.num, th.num { text-align: right; font-family: Consolas, monospace; }
+        tfoot td { font-weight: 700; background: #f4f7f4; }
+        @media print {
+            .toolbar { display: none; }
+            body { margin: 0; }
+        }
+    </style>
+</head>
+<body>
+    <div class="toolbar">
+        <a href="{% url 'admin_dashboard' %}" class="btn btn-outline">&larr; Back to Admin Panel</a>
+        <button type="button" class="btn" onclick="window.print()">Print / Save as PDF</button>
+    </div>
+
+    <h1>TimeTracker — Payroll Attendance Report</h1>
+    <div class="meta">
+        <strong>Department:</strong> {{ selected_department }} &bull;
+        <strong>Generated:</strong> {{ generated_at|date:"M d, Y h:i A" }} &bull;
+        <strong>Prepared by:</strong> {{ generated_by }}
+        {% if date_from or date_to %}
+            &bull; <strong>Range:</strong> {{ date_from|default:"Start" }} to {{ date_to|default:"Present" }}
+        {% endif %}
+    </div>
+
+    <table>
+        <thead>
+            <tr>
+                <th>Employee ID</th>
+                <th>Employee Name</th>
+                <th>Department</th>
+                <th class="num">Days Present</th>
+                <th class="num">On-Time</th>
+                <th class="num">Late</th>
+                <th class="num">Total Hours</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for row in rows %}
+            <tr>
+                <td>{{ row.employee_id }}</td>
+                <td>{{ row.name }}</td>
+                <td>{{ row.department }}</td>
+                <td class="num">{{ row.days_present }}</td>
+                <td class="num">{{ row.on_time_days }}</td>
+                <td class="num">{{ row.late_days }}</td>
+                <td class="num">{{ row.total_hours }}</td>
+            </tr>
+            {% empty %}
+            <tr>
+                <td colspan="7" style="text-align:center;color:#666;padding:24px;">No employees found for this department.</td>
+            </tr>
+            {% endfor %}
+        </tbody>
+        <tfoot>
+            <tr>
+                <td colspan="6" style="text-align:right;">Grand Total Hours Rendered</td>
+                <td class="num">{{ grand_total_hours }}</td>
+            </tr>
+        </tfoot>
+    </table>
+</body>
+</html>

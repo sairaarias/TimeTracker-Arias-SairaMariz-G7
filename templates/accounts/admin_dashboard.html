@@ -258,11 +258,23 @@
                         <span class="fw-bold">Django Admin Attendance</span>
                         <div class="small text-muted mt-1">Verify or manage records</div>
                     </a>
-                    <button class="btn btn-dark-surface text-start p-3 opacity-50" type="button" disabled>
-                        <i class="bi bi-file-earmark-spreadsheet me-2" style="color:var(--amber);"></i>
-                        <span class="fw-bold">Export Payroll Report</span>
-                        <div class="small text-muted mt-1">CSV / PDF export — planned for PD4</div>
-                    </button>
+                    <div class="p-3 rounded-3" style="background:var(--bg);border:1px solid var(--border);">
+                        <div class="d-flex align-items-center mb-2">
+                            <i class="bi bi-file-earmark-spreadsheet me-2" style="color:var(--amber);"></i>
+                            <span class="fw-bold">Export Payroll Report</span>
+                        </div>
+                        <div class="small text-muted mb-3">
+                            Download{% if selected_department %} {{ selected_department }}{% endif %} attendance hours summary
+                        </div>
+                        <div class="d-flex gap-2">
+                            <a href="{% url 'export_payroll_report' %}?format=csv{% if not admin_department and selected_department %}&department={{ selected_department|urlencode }}{% endif %}" class="btn btn-primary btn-sm flex-fill">
+                                <i class="bi bi-filetype-csv me-1"></i>CSV
+                            </a>
+                            <a href="{% url 'export_payroll_report' %}?format=pdf{% if not admin_department and selected_department %}&department={{ selected_department|urlencode }}{% endif %}" class="btn btn-dark-surface btn-sm flex-fill" target="_blank">
+                                <i class="bi bi-filetype-pdf me-1"></i>PDF / Print
+                            </a>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
