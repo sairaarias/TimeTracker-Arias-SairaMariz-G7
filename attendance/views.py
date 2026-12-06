@@ -1,10 +1,13 @@
+import csv
 from decimal import Decimal
 
 from django.contrib import messages
+from django.contrib.auth import get_user_model
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.db.models import Count, Q, Sum
+from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.views.decorators.http import require_POST
@@ -393,3 +396,89 @@ def review_leave_request_view(request, pk):
             f"Leave request for {leave_req.user.display_name} marked as {leave_req.get_status_display()}.",
         )
     return redirect('admin_dashboard')
+
+
+@login_required
+@admin_required
+def export_payroll_report_view(request):
+    """Exports department-filtered payroll attendance summary as CSV or printable PDF."""
+    User = get_user_model()
+    admin_department = (request.user.department or '').strip()
+    selected_department = admin_department or request.GET.get('department', '').strip()
+    export_format = request.GET.get('format', 'csv').strip().lower()
+    date_from = request.GET.get('date_from', '').strip()
+    date_to = request.GET.get('date_to', '').strip()
+
+    staff_qs = User.objects.filter(role=User.Role.EMPLOYEE).order_by('first_name', 'last_name', 'username')
+    if selected_department:
+        staff_qs = staff_qs.filter(department__iexact=selected_department)
+
+    records_qs = AttendanceRecord.objects.all()
+    if date_from:
+        records_qs = records_qs.filter(date__gte=date_from)
+    if date_to:
+        records_qs = records_qs.filter(date__lte=date_to)
+
+    rows = []
+    grand_total_hours = Decimal('0.00')
+    for emp in staff_qs:
+        emp_recs = records_qs.filter(user=emp)
+        agg = emp_recs.aggregate(
+            days_present=Count('id'),
+            on_time_days=Count('id', filter=Q(status=AttendanceRecord.AttendanceStatus.ON_TIME)),
+            late_days=Count('id', filter=Q(status=AttendanceRecord.AttendanceStatus.LATE)),
+            total_hours=Sum('total_hours'),
+        )
+        total_hrs = agg['total_hours'] or Decimal('0.00')
+        grand_total_hours += total_hrs
+        rows.append({
+            'employee_id': emp.employee_id or '—',
+            'name': emp.display_name,
+            'department': emp.department or '—',
+            'days_present': agg['days_present'] or 0,
+            'on_time_days': agg['on_time_days'] or 0,
+            'late_days': agg['late_days'] or 0,
+            'total_hours': f"{total_hrs:.2f}",
+        })
+
+    if export_format == 'pdf':
+        return render(
+            request,
+            'attendance/payroll_report_pdf.html',
+            {
+                'rows': rows,
+                'selected_department': selected_department or 'All Departments',
+                'date_from': date_from,
+                'date_to': date_to,
+                'grand_total_hours': f"{grand_total_hours:.2f}",
+                'generated_at': timezone.localtime(timezone.now()),
+                'generated_by': request.user.display_name,
+            },
+        )
+
+    dept_slug = (selected_department or 'all_departments').lower().replace(' ', '_')
+    filename = f"payroll_report_{dept_slug}_{timezone.localdate().isoformat()}.csv"
+    response = HttpResponse(content_type='text/csv')
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+
+    writer = csv.writer(response)
+    writer.writerow([
+        'Employee ID',
+        'Employee Name',
+        'Department',
+        'Days Present',
+        'On-Time Days',
+        'Late Days',
+        'Total Hours Rendered',
+    ])
+    for row in rows:
+        writer.writerow([
+            row['employee_id'],
+            row['name'],
+            row['department'],
+            row['days_present'],
+            row['on_time_days'],
+            row['late_days'],
+            row['total_hours'],
+        ])
+    return response

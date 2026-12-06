@@ -857,3 +857,74 @@ class AttendanceHardeningTests(TestCase):
                 created_by=self.employee,
                 updated_by=self.employee,
             )
+
+    def test_payroll_export_blocked_for_employees(self):
+        """Employees cannot access the admin payroll export endpoint."""
+        self.client.force_login(self.employee)
+        resp = self.client.get(reverse('export_payroll_report'))
+        self.assertEqual(resp.status_code, 302)
+        self.assertRedirects(resp, reverse('employee_dashboard'))
+
+    def test_payroll_export_csv_and_pdf_filtered_by_department(self):
+        """HR admin payroll export includes only HR staff and excludes other departments."""
+        User.objects.create_user(
+            username='hr_admin_exp',
+            email='hr_admin_exp@test.edu',
+            password='Password123!',
+            role=User.Role.ADMIN,
+            department='HR',
+        )
+        hr_emp = User.objects.create_user(
+            username='hr_emp_exp',
+            email='hr_emp_exp@test.edu',
+            password='Password123!',
+            first_name='Helen',
+            last_name='HRPay',
+            role=User.Role.EMPLOYEE,
+            department='HR',
+            employee_id='EMP-HR-99',
+        )
+        math_emp = User.objects.create_user(
+            username='math_emp_exp',
+            email='math_emp_exp@test.edu',
+            password='Password123!',
+            first_name='Mark',
+            last_name='MathPay',
+            role=User.Role.EMPLOYEE,
+            department='Mathematics',
+            employee_id='EMP-MATH-99',
+        )
+        now = timezone.now()
+        AttendanceRecord.objects.create(
+            user=hr_emp,
+            shift=self.shift,
+            date=timezone.localdate(),
+            clock_in=now - timedelta(hours=8),
+            clock_out=now,
+            created_by=hr_emp,
+            updated_by=hr_emp,
+        )
+        AttendanceRecord.objects.create(
+            user=math_emp,
+            shift=self.shift,
+            date=timezone.localdate(),
+            clock_in=now - timedelta(hours=8),
+            clock_out=now,
+            created_by=math_emp,
+            updated_by=math_emp,
+        )
+
+        self.client.login(username='hr_admin_exp', password='Password123!')
+        csv_resp = self.client.get(reverse('export_payroll_report') + '?format=csv')
+        self.assertEqual(csv_resp.status_code, 200)
+        self.assertEqual(csv_resp['Content-Type'], 'text/csv')
+        csv_body = csv_resp.content.decode('utf-8')
+        self.assertIn('Helen HRPay', csv_body)
+        self.assertIn('8.00', csv_body)
+        self.assertNotIn('Mark MathPay', csv_body)
+
+        pdf_resp = self.client.get(reverse('export_payroll_report') + '?format=pdf')
+        self.assertEqual(pdf_resp.status_code, 200)
+        self.assertContains(pdf_resp, 'Payroll Attendance Report')
+        self.assertContains(pdf_resp, 'Helen HRPay')
+        self.assertNotContains(pdf_resp, 'Mark MathPay')
