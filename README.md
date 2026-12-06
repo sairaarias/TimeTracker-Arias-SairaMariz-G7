@@ -162,7 +162,7 @@ python manage.py test attendance
 python manage.py test accounts
 ```
 
-The test suite runs **68 automated tests** across `accounts` (17 tests) and `attendance` (51 tests) covering:
+The test suite runs **75 automated tests** across `accounts` (20 tests) and `attendance` (55 tests) covering:
 - Valid and invalid input handling on every core and account form
 - Business rules (one record per day, active shift checks, temporal bounds, verified record locks, date range filters)
 - Authentication (`@login_required`) and role-based access control (`@admin_required`, `@employee_required`)
@@ -186,14 +186,48 @@ TimeTracker-Arias-SairaMariz-G7/
 │   ├── 404.html        # Custom Page Not Found error page
 │   ├── 500.html        # Standalone Internal Server Error page
 │   ├── accounts/       # login, register, dashboards, profile templates
-│   └── attendance/     # attendance list, detail, edit, delete templates
+│   └── attendance/     # clock, leave_requests, attendance list, detail, edit, delete templates
 ├── static/css/
-├── docs/               # PD2 Completion Report PDF & PD3 Hardening Report PDF
+├── docs/               # PD2, PD3, and Final SRS PDFs
 ├── build.sh            # Render deployment build script
 ├── manage.py
 ├── requirements.txt
 └── .env.example
 ```
+
+---
+
+## Deployment & Live Access
+
+- **Deployment Link:** `https://<your-render-service>.onrender.com` *(update with your live Render URL after service creation)*
+- **GitHub Repository:** `https://github.com/sairaarias/TimeTracker-Arias-SairaMariz-G7`
+
+### Test Accounts (Demo Credentials)
+
+| Role | Username | Email | Password | Department |
+|---|---|---|---|---|
+| **Administrator** | `hr_admin` | `hr_admin@timetracker.edu` | `Password123!` | `HR` |
+| **Employee (Staff)** | `hr_staff` | `hr_staff@timetracker.edu` | `Password123!` | `HR` |
+| **Employee (Staff)** | `math_staff` | `math_staff@timetracker.edu` | `Password123!` | `Mathematics` |
+
+### Deployment Steps (Render + Supabase PostgreSQL)
+
+1. **Create Supabase PostgreSQL Database:**
+   - Create a new project in [Supabase](https://supabase.com/).
+   - Copy the PostgreSQL connection string (Transaction Pooler or Direct URI with `?sslmode=require`).
+2. **Create Render Web Service:**
+   - Connect the public GitHub repository (`sairaarias/TimeTracker-Arias-SairaMariz-G7`) and set the branch to `main`.
+   - **Runtime:** Python 3
+   - **Build Command:** `./build.sh` (installs dependencies, runs `collectstatic --noinput`, applies `migrate`, and runs `seed_demo_data`).
+   - **Start Command:** `gunicorn timetracker_project.wsgi:application`
+3. **Configure Environment Variables on Render:**
+   - `DEBUG=False`
+   - `SECRET_KEY=<strong-random-secret-key>`
+   - `DATABASE_URL=<supabase-postgresql-connection-string>`
+   - `ALLOWED_HOSTS=.onrender.com` (Render also injects `RENDER_EXTERNAL_HOSTNAME`)
+   - `CSRF_TRUSTED_ORIGINS=https://<your-render-service>.onrender.com`
+4. **Verify Live Deployment:**
+   - Open the HTTPS deployment URL in an incognito window, test invalid URLs to confirm the custom `404.html` page renders, and test login + Clock In/Out + Leave + Department-Filtered Admin Panel with the demo accounts above.
 
 ---
 
